@@ -1,0 +1,15 @@
+# runtime and secrets
+*.log
+sweep.log
+allow
+*.env
+.zen_key
+
+# go build output
+backend/sendd
+
+# os / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

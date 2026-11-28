@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>send · axio.qd.je</title>
+<meta name="description" content="Private end-to-end encrypted file sharing on axio.qd.je.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230d1f14'/><rect x='10' y='10' width='80' height='80' rx='18' fill='none' stroke='%233fb950' stroke-width='7'/><text x='50' y='70' font-size='52' text-anchor='middle' fill='%237ee787' font-family='monospace'>↗</text></svg>">
+<style>
+:root{
+  --bg:#06080b;--bg-sub:#0a0e13;--panel:#0f1419;--panel-hi:#141a21;--panel-edge:#1a222c;
+  --line:#1a232d;--line-hi:#263040;--text:#e8edf3;--muted:#8b949e;--faint:#546370;
+  --green:#3fb950;--green-soft:#7ee787;--green-dim:#238636;--green-glow:#3fb95028;
+  --blue:#58a6ff;--orange:#d29922;--red:#f85149;--max:960px;--radius:10px;--radius-lg:14px;
+  --font-d:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Inter,Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+::selection{background:#23863655}
+html{background:var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{
+  margin:0;min-height:100vh;color:#b4c0cb;
+  font:14px/1.65 ui-monospace,'Cascadia Mono','SF Mono',Menlo,Consolas,monospace;
+  background:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncA type='linear' slope='0.05'/></feComponentTransfer></filter><rect width='140' height='140' filter='url(%23n)'/></svg>"),
+    linear-gradient(#121822 1px,transparent 1px) 0 0/32px 32px,
+    linear-gradient(90deg,#121822 1px,transparent 1px) 0 0/32px 32px,
+    radial-gradient(ellipse 70% 45% at 15% -8%,#1a3d2e35,transparent 55%),
+    radial-gradient(ellipse 55% 40% at 95% 5%,#1a2d4a28,transparent 50%),
+    var(--bg);
+  background-attachment:fixed;
+}
+a{color:var(--blue);text-decoration:none;transition:color .15s}
+a:hover{color:#9cd4ff;text-decoration:none}
+a:focus-visible,button:focus-visible{outline:2px solid var(--green-soft);outline-offset:3px;border-radius:2px}
+.shell{max-width:720px;margin:0 auto;padding:40px 24px 72px}
+.pubfoot{margin-top:40px;text-align:center;color:var(--faint);font-size:11px;letter-spacing:.02em}
+.eyebrow{display:flex;align-items:center;gap:8px;color:var(--green-soft);font-size:11px;letter-spacing:.18em;text-transform:uppercase;font-weight:600;margin-bottom:12px}
+.eyebrow:before{content:'';width:7px;height:7px;background:var(--green);display:inline-block;flex-shrink:0}
+.page-title{font-family:var(--font-d);font-size:clamp(26px,4vw,34px);line-height:1.2;letter-spacing:-.04em;color:var(--text);font-weight:700;margin:0 0 8px;display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.pill{font-size:10px;padding:4px 12px;border-radius:99px;border:1px solid var(--green-dim);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--green-soft);background:#0d1f14;box-shadow:0 0 16px var(--green-glow);font-family:ui-monospace,Menlo,Consolas,monospace}
+.sub{color:var(--muted);font-size:12px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.sub a{color:var(--blue)}
+.panel{
+  border:1px solid var(--line-hi);border-radius:var(--radius-lg);
+  background:linear-gradient(165deg,var(--panel-hi) 0%,var(--panel) 45%,#0a0e12 100%);
+  padding:22px;
+  box-shadow:0 10px 40px rgba(0,0,0,.35),0 1px 0 #ffffff08 inset,0 0 0 1px #00000040;
+}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);margin:28px 0 12px;font-weight:600}
+h2:before{content:'\25A6';font-size:9px;margin-right:8px;color:var(--green)}
+.section-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 12px;gap:12px}
+.section-head h2{margin:0}
+.section-head span{color:var(--faint);font-size:11px;font-variant-numeric:tabular-nums}
+.stages{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.stage{border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;font-size:11px;color:var(--faint);display:flex;align-items:center;gap:8px;background:#0a0e12}
+.stage .n{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--line-hi);font-size:10px;flex:none;font-variant-numeric:tabular-nums}
+.stage.active{color:var(--text);border-color:var(--green-dim)}
+.stage.active .n{background:#0d1f14;border-color:var(--green-dim);color:var(--green-soft)}
+.stage.done{color:var(--green-soft)}
+.stage.done .n{border-color:var(--green-dim);color:var(--green-soft)}
+.drop{
+  border:1px dashed var(--line-hi);border-radius:var(--radius-lg);
+  padding:34px 20px;text-align:center;cursor:pointer;
+  background:#0a0e12;
+  transition:border-color .18s,background .18s,box-shadow .18s,transform .18s;
+}
+.drop:hover,.drop.over{border-color:var(--green-dim);background:#0d1f14;box-shadow:0 0 24px var(--green-glow)}
+.drop.over{transform:scale(1.005)}
+.drop .di{display:grid;place-items:center;width:40px;height:40px;margin:0 auto 12px;border:1px solid var(--line-hi);border-radius:var(--radius);background:linear-gradient(180deg,var(--panel-hi),var(--panel));color:var(--green-soft);font-size:17px}
+.drop .big{font-size:13px;font-weight:600;color:var(--text)}
+.drop .small{font-size:11px;color:var(--muted);margin-top:6px}
+.drop .limit{margin-top:10px;font-size:10px;color:var(--faint);letter-spacing:.04em}
+.filerow{display:none;align-items:center;gap:12px;margin-top:10px;padding:13px 16px;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(180deg,var(--panel-hi),var(--panel));box-shadow:0 1px 0 #ffffff05 inset}
+.filerow.show{display:flex}
+.filerow .fi{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line-hi);border-radius:var(--radius);background:#0a0e12;color:var(--blue);font-size:13px;flex-shrink:0}
+.filerow .fn{font-size:12.5px;font-weight:600;color:var(--text);word-break:break-all}
+.filerow .fs{font-size:11px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
+.filerow .x{margin-left:auto;flex:none}
+.optrow{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.optlabel{font-size:11px;color:var(--faint)}
+.seg{display:flex;border:1px solid var(--line);border-radius:99px;padding:3px;gap:2px;background:#0a0e12}
+.seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:600;padding:6px 14px;border-radius:99px;cursor:pointer;transition:background .15s,color .15s}
+.seg button:hover{color:var(--text)}
+.seg button[aria-pressed="true"]{background:#0d1f14;color:var(--green-soft);box-shadow:0 0 0 1px var(--green-dim) inset}
+.btn{font:inherit;cursor:pointer;border-radius:var(--radius);transition:background .15s,border-color .15s,box-shadow .15s,transform .12s}
+.go{width:100%;margin-top:14px;background:linear-gradient(180deg,#2ea043,#238636);color:#fff;border:1px solid #2ea043;font-weight:700;font-size:13px;padding:12px;box-shadow:0 6px 22px rgba(35,134,54,.35)}
+.go:hover:not(:disabled){box-shadow:0 10px 28px rgba(35,134,54,.45);transform:translateY(-1px)}
+.go:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:600;padding:7px 14px;border-radius:99px}
+.ghost:hover{color:var(--text);border-color:var(--line-hi);background:var(--panel-hi)}
+.ghost.danger{color:var(--red);border-color:#6e2c2c}
+.ghost.danger:hover{background:#1a0d0d;border-color:var(--red)}
+.meter{height:6px;border-radius:99px;background:#0a0e12;border:1px solid var(--line);margin-top:14px;overflow:hidden}
+.meter>i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,var(--green-dim),var(--green-soft));box-shadow:0 0 8px var(--green-glow);transition:width .25s}
+.meter-label{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);margin-top:8px;font-variant-numeric:tabular-nums}
+.status{margin-top:10px;font-size:12px;color:var(--muted);min-height:20px;line-height:1.6}
+.linkbox{margin-top:14px;background:#0a0e13;border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:none}
+.linkbox.show{display:block}
+.linkbox .lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-bottom:10px;font-weight:600}
+.linkrow{display:flex;gap:8px;align-items:stretch}
+.linkrow code{flex:1;font-family:inherit;font-size:11.5px;color:var(--green-soft);word-break:break-all;line-height:1.5;background:#0d1f14;border:1px solid var(--green-dim);border-radius:8px;padding:9px 12px;min-width:0}
+.copybtn{background:#0d1f14;border:1px solid var(--green-dim);color:var(--green-soft);font-size:11px;font-weight:700;padding:6px 16px;border-radius:8px;flex:none}
+.copybtn:hover{background:#122a1a;border-color:var(--green);box-shadow:0 0 12px var(--green-glow)}
+.qr{margin-top:12px;display:none;background:#fff;padding:10px;border-radius:10px;width:max-content;max-width:100%}
+.qr.show{display:block}
+.qr img{max-width:100%;height:auto;display:block}
+.btnrow{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center}
+.notebox{margin-top:12px;border:1px solid #4a3820;background:#1a1408;color:var(--orange);border-radius:8px;padding:10px 14px;font-size:11.5px;line-height:1.6;display:none}
+.notebox.show{display:block}
+.okbox{margin-top:12px;border:1px solid var(--green-dim);background:#0d1f14;color:var(--green-soft);border-radius:8px;padding:10px 14px;font-size:11.5px;line-height:1.6;display:none}
+.okbox.show{display:block}
+.err{color:var(--red)}
+.dlfile{display:flex;align-items:center;gap:12px;padding:13px 16px;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(180deg,var(--panel-hi),var(--panel));margin-bottom:4px}
+.dlfile .fi{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line-hi);border-radius:var(--radius);background:#0a0e12;color:var(--green-soft);font-size:14px;flex-shrink:0}
+.dlfile .fn{font-size:13px;font-weight:600;color:var(--text);word-break:break-all}
+.dlfile .fs{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.vitals{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.vital{border:1px solid var(--line);border-radius:var(--radius-lg);padding:14px 16px;background:linear-gradient(165deg,var(--panel-hi),var(--panel));box-shadow:0 1px 0 #ffffff06 inset}
+.vital .label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:600}
+.vital .val{font-size:17px;color:var(--text);margin-top:6px;font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:-.02em}
+.vital .val small{font-size:11px;color:var(--muted);font-weight:400}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.how .vital .val{font-size:12px;font-weight:400;color:var(--muted);line-height:1.6;letter-spacing:0}
+.how .vital .label{color:var(--faint)}
+.view{display:none}
+.view.show{display:block}
+.spinner{width:12px;height:12px;border-radius:50%;display:inline-block;vertical-align:-1px;border:2px solid var(--line-hi);border-top-color:var(--green-soft);animation:spin .8s linear infinite;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pubfoot{margin-top:40px;text-align:center;color:var(--faint);font-size:11px;letter-spacing:.02em}
+main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@media(max-width:720px){.shell{padding:32px 18px 56px}.stages,.how,.vitals{grid-template-columns:1fr}.linkrow{flex-direction:column}.copybtn{width:100%}}
+@media(max-width:380px){.shell{padding:24px 14px 48px}.page-title{font-size:22px}}
+@media(prefers-reduced-motion:reduce){main{animation:none}.spinner{animation:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+<main>
+<div class="eyebrow">encrypted transfer</div>
+<h1 class="page-title">axio send <span class="pill">e2e encrypted</span></h1>
+<div class="sub"><span>key never leaves your browser</span><span>auto-delete &#8804; 24 h</span></div>
+
+<!-- ============ UPLOAD VIEW ============ -->
+<div class="view" id="view-upload">
+  <div class="panel">
+    <div class="section-head"><h2>send a file</h2><span>AES-256-GCM · browser-side</span></div>
+    <div class="stages" id="stages" aria-hidden="true">
+      <div class="stage active" data-s="1"><span class="n">1</span> pick file</div>
+      <div class="stage" data-s="2"><span class="n">2</span> encrypt + upload</div>
+      <div class="stage" data-s="3"><span class="n">3</span> share link</div>
+    </div>
+    <div id="drop" class="drop" role="button" tabindex="0" aria-label="Choose a file to send">
+      <div class="di">&#8648;</div>
+      <div class="big">Drop a file here, or click to browse</div>
+      <div class="small">encrypted in your browser before a single byte uploads</div>
+      <div class="limit">max 512 MB · plain text never touches the server</div>
+    </div>
+    <input id="file" type="file" hidden>
+
+    <div id="pick" class="filerow">
+      <div class="fi">▣</div>
+      <div style="min-width:0">
+        <div class="fn" id="fname"></div>
+        <div class="fs" id="fsize"></div>
+      </div>
+      <button class="ghost x" id="clear" aria-label="Remove file">&#10005;</button>
+    </div>
+
+    <div class="optrow">
+      <span class="optlabel">expires in</span>
+      <div class="seg" role="group" aria-label="Link expiry">
+        <button type="button" data-ttl="1" aria-pressed="false">1 h</button>
+        <button type="button" data-ttl="8" aria-pressed="false">8 h</button>
+        <button type="button" data-ttl="24" aria-pressed="true">24 h</button>
+      </div>
+      <span style="flex:1"></span>
+      <span class="optlabel" id="chunkest"></span>
+    </div>
+
+    <button class="btn go" id="go" disabled>Encrypt &amp; upload</button>
+
+    <div id="uprog" style="display:none">
+      <div class="meter"><i id="bar"></i></div>
+      <div class="meter-label"><span id="pct">0%</span><span id="chunklbl"></span></div>
+    </div>
+    <div class="status" id="status" aria-live="polite"></div>
+
+    <div class="linkbox" id="linkbox">
+      <div class="lbl">share this link — it is the key</div>
+      <div class="linkrow">
+        <code id="link"></code>
+        <button class="copybtn" id="copy">Copy</button>
+      </div>
+      <div class="qr" id="qr"></div>
+      <div class="btnrow">
+        <button class="ghost" id="showqr">Show QR</button>
+        <button class="ghost danger" id="burn">Burn now</button>
+        <span style="flex:1"></span>
+        <button class="ghost" id="again">Send another &#8635;</button>
+      </div>
+      <div class="notebox" id="warn"></div>
+    </div>
+  </div>
+
+  <h2>how it works</h2>
+  <div class="how">
+    <div class="vital"><div class="label">01 · pick</div><div class="val">You choose a file. Nothing uploads yet.</div></div>
+    <div class="vital"><div class="label">02 · encrypt</div><div class="val">AES-256-GCM locks it locally, per 6 MB chunk.</div></div>
+    <div class="vital"><div class="label">03 · share</div><div class="val">Link holds the key. Server keeps only cipher text.</div></div>
+  </div>
+</div>
+
+<!-- ============ DOWNLOAD VIEW ============ -->
+<div class="view" id="view-download">
+  <div class="panel">
+    <div class="section-head"><h2>receive a file</h2><span>decrypts only in this browser</span></div>
+    <div class="dlfile">
+      <div class="fi">&#8681;</div>
+      <div style="min-width:0">
+        <div class="fn" id="dl-name">Resolving file…</div>
+        <div class="fs" id="dl-sub">Checking link, one moment.</div>
+      </div>
+    </div>
+    <div class="vitals" id="dl-vitals" style="display:none">
+      <div class="vital"><div class="label">size</div><div class="val" id="dl-size">—</div></div>
+      <div class="vital"><div class="label">chunks</div><div class="val" id="dl-chunks">—</div></div>
+      <div class="vital"><div class="label">expires in</div><div class="val" id="dl-exp">—</div></div>
+    </div>
+    <button class="btn go" id="dl-go" disabled>Download + decrypt</button>
+    <div id="dlprog" style="display:none">
+      <div class="meter"><i id="dlbar"></i></div>
+      <div class="meter-label"><span id="dlpct">0%</span><span id="dlchunk"></span></div>
+    </div>
+    <div class="status" id="dl-status" aria-live="polite" style="text-align:center"></div>
+    <div class="btnrow" style="justify-content:center">
+      <button class="ghost" id="dl-new">Send a file instead &#8593;</button>
+    </div>
+    <div class="okbox" id="dl-ok"></div>
+    <div class="notebox" id="dl-warn"></div>
+  </div>
+</div>
+
+<h2>security notes</h2>
+<div class="panel" style="padding:16px 18px;font-size:11.5px;color:var(--muted);line-height:1.7">
+  Server sees only: random id · chunk count · byte size · expiry. File name and contents stay encrypted.
+  Anyone with the link can download — treat the link itself as the secret. Link format:
+  <span style="font-family:inherit;color:var(--green-soft)">/send#&lt;file-id&gt;:&lt;key&gt;</span> — both parts required.
+</div>
+
+<div class="pubfoot">axio send · end-to-end encrypted · links self-destruct</div>
+</main>
+</div>
+
+<script src="/send/qrcode.min.js"></script>
+<script>
+'use strict';
+const CHUNK = 6 * 1024 * 1024;          // 6 MiB plaintext per chunk
+const MAXFILE = 512 * 1024 * 1024;      // 512 MB cap
+const API = '/api/send';
+
+const $ = id => document.getElementById(id);
+const viewUp = $('view-upload'), viewDl = $('view-download');
+const drop=$('drop'), fileIn=$('file'), pick=$('pick'), fname=$('fname'),
+      fsize=$('fsize'), go=$('go'), bar=$('bar'), uprog=$('uprog'),
+      pct=$('pct'), chunklbl=$('chunklbl'), chunkest=$('chunkest'),
+      status=$('status'), linkbox=$('linkbox'), linkEl=$('link'),
+      qrBox=$('qr'), warn=$('warn'), stages=$('stages');
+
+let file=null, curLink=null, curId=null, ttlH=24;
+
+/* ---------- shared crypto ---------- */
+const fmt = n => n>=1e9 ? (n/1e9).toFixed(2)+' GB' : n>=1e6 ? (n/1e6).toFixed(1)+' MB'
+                : n>=1e3 ? (n/1e3).toFixed(1)+' KB' : n+' B';
+const fmtDur = s => s<=0 ? 'expired' : s<3600 ? Math.max(1,Math.round(s/60))+' min' : (Math.round(s/360/10)/10)+' h';
+
+async function deriveKeys(raw){
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt','decrypt']);
+  const ivRoot = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+  return {key, ivRoot};
+}
+function chunkIv(ivRoot, seq){
+  const iv = new Uint8Array(12);
+  iv.set(new Uint8Array(ivRoot.buffer, 0, 8), 0);
+  new DataView(iv.buffer).setUint32(8, seq >>> 0, false);
+  return iv;
+}
+function chunkAAD(seq, isLast){
+  const aad = new Uint8Array(9);
+  new DataView(aad.buffer).setUint32(0, seq >>> 0, false);
+  aad[8] = isLast ? 1 : 0;
+  return aad;
+}
+async function encryptChunk(key, ivRoot, seq, plain, isLast){
+  return new Uint8Array(await crypto.subtle.encrypt(
+    {name:'AES-GCM', iv: chunkIv(ivRoot, seq), additionalData: chunkAAD(seq, isLast), tagLength:128}, key, plain));
+}
+async function decryptChunk(key, ivRoot, seq, ct, isLast){
+  return new Uint8Array(await crypto.subtle.decrypt(
+    {name:'AES-GCM', iv: chunkIv(ivRoot, seq), additionalData: chunkAAD(seq, isLast), tagLength:128}, key, ct));
+}
+function b64url(bytes){
+  let s=''; bytes.forEach(b=>s+=String.fromCharCode(b));
+  return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function unb64url(s){
+  s=s.replace(/-/g,'+').replace(/_/g,'/');
+  while(s.length%4) s+='=';
+  return Uint8Array.from(atob(s), c=>c.charCodeAt(0));
+}
+function parseHash(h){
+  const m = (h||'').match(/^#([a-f0-9]{32}):([A-Za-z0-9_-]{43})$/i);
+  if(!m) return null;
+  return {id: m[1].toLowerCase(), keyB64: m[2]};
+}
+function setStage(n){
+  if(!stages) return;
+  stages.querySelectorAll('.stage').forEach(el=>{
+    const s = parseInt(el.dataset.s,10);
+    el.classList.toggle('active', s===n);
+    el.classList.toggle('done', s<n);
+    el.querySelector('.n').textContent = s<n ? '✓' : String(s);
+  });
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ---------- routing ---------- */
+function route(){
+  const p = parseHash(location.hash);
+  if(p){ viewUp.classList.remove('show'); viewDl.classList.add('show'); initDownload(p); }
+  else{ viewDl.classList.remove('show'); viewUp.classList.add('show'); }
+}
+window.addEventListener('hashchange', route);
+
+/* ---------- expiry segmented ---------- */
+document.querySelectorAll('.seg button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed','false'));
+    b.setAttribute('aria-pressed','true');
+    ttlH = parseInt(b.dataset.ttl,10) || 24;
+  });
+});
+
+/* ---------- upload ---------- */
+drop.addEventListener('click', ()=>fileIn.click());
+drop.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); fileIn.click(); }});
+drop.addEventListener('dragover', e=>{e.preventDefault();drop.classList.add('over')});
+drop.addEventListener('dragleave', ()=>drop.classList.remove('over'));
+drop.addEventListener('drop', e=>{
+  e.preventDefault(); drop.classList.remove('over');
+  if(e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+});
+fileIn.addEventListener('change', ()=>{ if(fileIn.files.length) setFile(fileIn.files[0]) });
+$('clear').addEventListener('click', ()=>setFile(null));
+go.addEventListener('click', start);
+$('again').addEventListener('click', ()=>{
+  fileIn.value=''; setFile(null);
+  linkbox.classList.remove('show'); warn.classList.remove('show');
+  setStage(1); status.textContent='Ready for the next file.';
+  history.replaceState(null,'',location.pathname);
+});
+
+function setFile(f){
+  file=f; warn.classList.remove('show'); linkbox.classList.remove('show');
+  qrBox.classList.remove('show'); qrBox.innerHTML='';
+  uprog.style.display='none'; bar.style.width='0%'; pct.textContent='0%'; chunklbl.textContent='';
+  status.textContent=''; chunkest.textContent='';
+  if(!f){ pick.classList.remove('show'); go.disabled=true; drop.style.display=''; setStage(1); return; }
+  if(f.size<1){
+    status.innerHTML='<span class="err">Empty files are not supported — pick a file with content.</span>';
+    file=null; pick.classList.remove('show'); go.disabled=true; return;
+  }
+  if(f.size>MAXFILE){
+    status.innerHTML='<span class="err">Too large — max 512 MB on this box.</span>';
+    file=null; pick.classList.remove('show'); go.disabled=true; return;
+  }
+  const n = Math.max(1, Math.ceil(f.size / CHUNK));
+  fname.textContent=f.name; fsize.textContent=fmt(f.size)+' · '+n+' chunk'+(n>1?'s':'');
+  chunkest.textContent='≈ '+n+' chunk'+(n>1?'s':'')+' × 6 MB';
+  pick.classList.add('show'); go.disabled=false; setStage(2);
+}
+
+async function start(){
+  if(!file || go.disabled) return;
+  go.disabled = true;
+  document.querySelectorAll('.seg button').forEach(x=>x.disabled=true);
+  uprog.style.display=''; linkbox.classList.remove('show');
+  try{
+    if(!window.crypto || !crypto.subtle) throw new Error('WebCrypto unavailable — use a modern browser over HTTPS.');
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+    const {key, ivRoot} = await deriveKeys(raw);
+    const nChunks = Math.max(1, Math.ceil(file.size / CHUNK));
+
+    status.innerHTML='<span class="spinner"></span>Reserving id…';
+    const r = await fetch(API+'?op=new', {method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({chunks:nChunks, size:file.size, ttl:ttlH})});
+    if(!r.ok) throw new Error('reserve failed: HTTP '+r.status);
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error||'reserve failed');
+    const id = j.id;
+    curId = id;
+
+    const encMeta = new TextEncoder().encode(file.name.slice(0,255));
+    const m = new Uint8Array(2+encMeta.length);
+    m[0]=(encMeta.length>>8)&255; m[1]=encMeta.length&255; m.set(encMeta,2);
+    const metaCt = new Uint8Array(await crypto.subtle.encrypt(
+      {name:'AES-GCM', iv:chunkIv(ivRoot, 0xFFFFFFFF), tagLength:128}, key, m));
+
+    let uploaded = 0;
+    const t0 = performance.now();
+    for(let i=0;i<nChunks;i++){
+      const plain = new Uint8Array(await file.slice(i*CHUNK,(i+1)*CHUNK).arrayBuffer());
+      const last = (i===nChunks-1);
+      const ct = await encryptChunk(key, ivRoot, i, plain, last);
+      const pr = await fetch(API+'?op=put&id='+encodeURIComponent(id)+'&seq='+i,
+        {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body: ct});
+      if(!pr.ok) throw new Error('upload failed at chunk '+i+' (HTTP '+pr.status+')');
+      const pj = await pr.json();
+      if(!pj.ok) throw new Error(pj.error||('put failed at chunk '+i));
+      uploaded += plain.length;
+      const pctN = file.size ? Math.round(uploaded / file.size * 100) : 100;
+      bar.style.width = pctN+'%'; pct.textContent = pctN+'%';
+      chunklbl.textContent = 'chunk '+(i+1)+'/'+nChunks;
+      const el = (performance.now()-t0)/1000;
+      const rate = el>0 ? uploaded/el : 0;
+      status.textContent = 'Encrypting + uploading · '+pctN+'% · chunk '+(i+1)+'/'+nChunks+(rate?' · '+fmt(rate)+'/s':'');
+    }
+    const mr = await fetch(API+'?op=meta&id='+encodeURIComponent(id),
+      {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body: metaCt});
+    if(!mr.ok) throw new Error('meta failed (HTTP '+mr.status+')');
+    const mj = await mr.json();
+    if(!mj.ok) throw new Error(mj.error||'meta failed');
+
+    const frag = b64url(raw);
+    curLink = location.origin+'/send#'+id+':'+frag;
+    linkEl.textContent = curLink;
+    linkbox.classList.add('show');
+    qrBox.classList.remove('show'); qrBox.innerHTML='';
+    $('showqr').textContent='Show QR';
+    status.textContent='Done — '+fmt(file.size)+' across '+nChunks+' chunk'+(nChunks>1?'s':'')+', expires in '+ttlH+' h.';
+    warn.classList.add('show');
+    warn.textContent='Copy the link now — it holds the only key. There is no recovery after you leave this page.';
+    setStage(3);
+  }catch(e){
+    status.innerHTML='<span class="err">'+escapeHtml(e.message)+'</span>';
+  }finally{
+    go.disabled = !file;
+    document.querySelectorAll('.seg button').forEach(x=>x.disabled=false);
+  }
+}
+
+function drawQR(){
+  try{
+    qrBox.innerHTML='';
+    const q = qrcode(0,'M'); q.addData(curLink); q.make();
+    const tmp = document.createElement('div');
+    tmp.innerHTML = q.createImgTag(4,8);
+    qrBox.appendChild(tmp.firstChild);
+    qrBox.classList.add('show');
+  }catch(e){ qrBox.classList.remove('show'); }
+}
+$('showqr').addEventListener('click', ()=>{
+  if(!curLink) return;
+  if(qrBox.classList.contains('show')){ qrBox.classList.remove('show'); $('showqr').textContent='Show QR'; }
+  else{ drawQR(); $('showqr').textContent='Hide QR'; }
+});
+$('copy').addEventListener('click', async ()=>{
+  if(!curLink) return;
+  try{
+    await navigator.clipboard.writeText(curLink);
+    $('copy').textContent='Copied';
+  }catch(e){
+    const ta = document.createElement('textarea');
+    ta.value = curLink; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); $('copy').textContent='Copied'; }catch(_){}
+    ta.remove();
+  }
+  setTimeout(()=>$('copy').textContent='Copy',1500);
+});
+$('burn').addEventListener('click', async ()=>{
+  if(!curId) return;
+  if(!confirm('Burn this file now? The link stops working immediately.')) return;
+  const r = await fetch(API+'?op=burn&id='+encodeURIComponent(curId), {method:'POST'});
+  if(r.ok){ status.textContent='Burned — cipher text deleted from server.'; linkbox.classList.remove('show'); setStage(1); }
+  else{ status.innerHTML='<span class="err">Burn failed (HTTP '+r.status+').</span>'; }
+});
+
+/* ---------- download ---------- */
+let dlCtx = null;
+async function initDownload(p){
+  dlCtx = p;
+  $('dl-name').textContent='Resolving file…';
+  $('dl-sub').textContent='Checking link, one moment.';
+  $('dl-status').textContent='';
+  $('dl-ok').classList.remove('show'); $('dl-warn').classList.remove('show');
+  $('dlprog').style.display='none'; $('dl-go').disabled = true;
+  $('dl-vitals').style.display='none';
+  try{
+    if(!window.crypto || !crypto.subtle) throw new Error('WebCrypto unavailable — open this link in a modern browser over HTTPS.');
+    const raw = unb64url(p.keyB64);
+    if(raw.length!==32) throw new Error('Bad link: key is not 32 bytes.');
+    const {key, ivRoot} = await deriveKeys(raw);
+    dlCtx.key = key; dlCtx.ivRoot = ivRoot;
+
+    const r = await fetch(API+'?op=info&id='+encodeURIComponent(p.id));
+    if(r.status===404) throw new Error('Link not found — it may have been burned.');
+    if(r.status===410) throw new Error('Link expired — files self-destruct after 24 h.');
+    if(!r.ok) throw new Error('Lookup failed (HTTP '+r.status+').');
+    const info = await r.json();
+    if(!info.ok) throw new Error(info.error||'Lookup failed.');
+    dlCtx.info = info;
+
+    let fnameDl = 'encrypted file';
+    try{
+      const mr = await fetch(API+'?op=getmeta&id='+encodeURIComponent(p.id));
+      if(mr.ok){
+        const mct = new Uint8Array(await mr.arrayBuffer());
+        const mpt = new Uint8Array(await crypto.subtle.decrypt(
+          {name:'AES-GCM', iv:chunkIv(ivRoot, 0xFFFFFFFF), tagLength:128}, key, mct));
+        const len = (mpt[0]<<8)|mpt[1];
+        fnameDl = new TextDecoder().decode(mpt.slice(2, 2+len)) || fnameDl;
+      }
+    }catch(e){}
+    dlCtx.fname = fnameDl;
+
+    $('dl-name').textContent = fnameDl;
+    $('dl-sub').textContent = 'ready — decrypts only in this browser';
+    $('dl-size').textContent = fmt(info.size);
+    $('dl-chunks').textContent = String(info.chunks);
+    $('dl-exp').textContent = fmtDur(info.expiresIn||0);
+    $('dl-vitals').style.display='';
+    $('dl-status').textContent = 'File is still on the server. No plain text leaves this page until you download.';
+    $('dl-go').disabled = false;
+  }catch(e){
+    $('dl-name').textContent='Cannot open link';
+    $('dl-sub').textContent='Check you copied the full URL including #id:key.';
+    $('dl-status').innerHTML='<span class="err">'+escapeHtml(e.message)+'</span>';
+  }
+}
+$('dl-go').addEventListener('click', async ()=>{
+  if(!dlCtx || !dlCtx.key) return;
+  const {id, key, ivRoot, info, fname} = dlCtx;
+  const btn = $('dl-go'); btn.disabled = true;
+  $('dlprog').style.display='';
+  $('dl-ok').classList.remove('show');
+  try{
+    const n = info.chunks;
+    const parts = [];
+    let done = 0;
+    for(let i=0;i<n;i++){
+      const last = (i===n-1);
+      $('dl-status').innerHTML='<span class="spinner"></span>Downloading chunk '+(i+1)+'/'+n+'…';
+      const r = await fetch(API+'?op=chunk&id='+encodeURIComponent(id)+'&seq='+i);
+      if(r.status===404) throw new Error('Missing chunk '+i+' — file is incomplete.');
+      if(!r.ok) throw new Error('Download failed at chunk '+i+' (HTTP '+r.status+').');
+      const ct = new Uint8Array(await r.arrayBuffer());
+      let pt;
+      try{ pt = await decryptChunk(key, ivRoot, i, ct, last); }
+      catch(e){ throw new Error('Decryption failed at chunk '+i+' — wrong key or corrupted data.'); }
+      parts.push(pt);
+      done += pt.length;
+      const pctN = info.size ? Math.min(100, Math.round(done/info.size*100)) : Math.round((i+1)/n*100);
+      $('dlbar').style.width = pctN+'%'; $('dlpct').textContent = pctN+'%';
+      $('dlchunk').textContent = 'chunk '+(i+1)+'/'+n;
+    }
+    const blob = new Blob(parts, {type:'application/octet-stream'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fname || 'download';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 60*1000);
+    $('dlbar').style.width='100%'; $('dlpct').textContent='100%';
+    $('dl-status').textContent='Done — '+fmt(blob.size)+' decrypted in your browser.';
+    const ok = $('dl-ok'); ok.classList.add('show');
+    ok.textContent='Saved '+(fname||'file')+' — if the browser blocked it, click Download again.';
+  }catch(e){
+    $('dl-status').innerHTML='<span class="err">'+escapeHtml(e.message)+'</span>';
+    btn.disabled = false;
+  }
+});
+$('dl-new').addEventListener('click', ()=>{
+  history.replaceState(null,'',location.pathname);
+  route();
+});
+
+route();
+</script>
+</body>
+</html>

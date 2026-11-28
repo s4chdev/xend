@@ -1,0 +1,46 @@
+[Unit]
+Description=axio send - e2e encrypted file transfer backend (Go)
+Documentation=file:///home/ubuntu/repos/axio-send/docs/wire-format.md
+After=network-online.target
+Wants=network-online.target
+# starts after php-fpm only while both backends coexist; harmless afterwards
+After=php8.3-fpm.service
+
+[Service]
+Type=exec
+# runs as www-data so it shares ownership of the ciphertext store with the sweep
+User=www-data
+Group=www-data
+ExecStart=/usr/local/bin/sendd serve
+Environment=SEND_ADDR=127.0.0.1:8099
+Environment=SEND_STORE=/var/lib/axio/send
+Environment=SEND_TOKEN_FILE=/run/axio-send/allow
+# 1 = nginx sends the bytes (X-Accel-Redirect to the internal alias), 0 = this
+# process streams them. 1 keeps sendfile in nginx and matches the PHP setup.
+Environment=SEND_XACCEL=1
+
+Restart=always
+RestartSec=2
+
+# Hardening: the service needs the store and the sweep token, nothing else.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/axio/send
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+
+# 6 MiB chunks: allow a handful of concurrent uploads without swapping
+LimitNOFILE=4096
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
