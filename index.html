@@ -275,11 +275,12 @@ const fmt = n => n>=1e9 ? (n/1e9).toFixed(2)+' GB' : n>=1e6 ? (n/1e6).toFixed(1)
                 : n>=1e3 ? (n/1e3).toFixed(1)+' KB' : n+' B';
 const fmtDur = s => s<=0 ? 'expired' : s<3600 ? Math.max(1,Math.round(s/60))+' min' : (Math.round(s/360/10)/10)+' h';
 
-const KEYBYTES = 15;   // 120-bit secret: exactly 20 base64url chars, no padding bits
+const KEYBYTES = 6;    // 48-bit secret: exactly 8 base64url chars, no padding bits
 async function deriveKeys(raw){
   // One hash drives everything: its first 16 bytes are the iv/id root, its last 16
-  // are the AES-128 key. WebCrypto rejects a 120-bit key (128/192/256 only), so the
-  // secret is stretched; the strength ceiling stays at the secret's 120 bits.
+  // are the AES-128 key. WebCrypto rejects a 48-bit key (128/192/256 only), so the
+  // secret is stretched; strength stays at the secret's 48 bits. That is only safe
+  // because guessing online is rate limited to 2 req/s and uploads die within 24 h.
   const material = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
   const key = await crypto.subtle.importKey('raw', material.slice(16, 32), 'AES-GCM', false, ['encrypt','decrypt']);
   return {key, ivRoot: material.slice(0, 16)};
@@ -315,9 +316,9 @@ function unb64url(s){
 }
 function hex(b){ let s=''; b.forEach(x=>s+=x.toString(16).padStart(2,'0')); return s; }
 function parseHash(h){
-  // 20 chars of base64url = the 120-bit secret. The id is derived from it, never
+  // 8 chars of base64url = the 48-bit secret. The id is derived from it, never
   // carried in the URL.
-  const m = (h||'').replace(/^#/,'').match(/^([A-Za-z0-9_-]{20})$/);
+  const m = (h||'').replace(/^#/,'').match(/^([A-Za-z0-9_-]{8})$/);
   return m ? {id:null, keyB64:m[1]} : null;
 }
 // The server only needs an opaque public name for the upload, and the secret already
@@ -445,7 +446,7 @@ async function start(){
     if(!mj.ok) throw new Error(mj.error||'meta failed');
 
     const frag = b64url(raw);
-    curLink = location.origin+'/send#'+frag;   // key only: 44 chars total
+    curLink = location.origin+'/send#'+frag;   // key only: 32 chars total
     linkEl.textContent = curLink;
     linkbox.classList.add('show');
     qrBox.classList.remove('show'); qrBox.innerHTML='';
@@ -511,7 +512,7 @@ async function initDownload(p){
   try{
     if(!window.crypto || !crypto.subtle) throw new Error('WebCrypto unavailable — open this link in a modern browser over HTTPS.');
     const raw = unb64url(p.keyB64);
-    if(raw.length !== KEYBYTES) throw new Error('Bad link: expected a 20-character key.');
+    if(raw.length !== KEYBYTES) throw new Error('Bad link: expected an 8-character key.');
     const {key, ivRoot} = await deriveKeys(raw);
     dlCtx.key = key; dlCtx.ivRoot = ivRoot;
     p.id = dlCtx.id = idFromIv(ivRoot);

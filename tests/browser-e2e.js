@@ -71,9 +71,9 @@ const PAYLOAD = 'axio-send-browser-test-payload';
     if (link) break;
     await p.waitForTimeout(400);
   }
-  const shortForm = !!link && /#([A-Za-z0-9_-]{20})$/.test(link);
+  const shortForm = !!link && /#([A-Za-z0-9_-]{8})$/.test(link);
   check('upload produced a share link', shortForm,
-    (shortForm ? '20-char key, ' : 'wrong shape, ') + (link ? link.length + ' chars' : ''));
+    (shortForm ? '8-char key, ' : 'wrong shape, ') + (link ? link.length + ' chars' : ''));
 
   if (!link) {
     await p.screenshot({ path: '/tmp/send-sender-fail.png' });

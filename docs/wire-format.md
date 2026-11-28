@@ -7,21 +7,33 @@ Change one side, change the other, or old links break.
 ## Share link
 
 ```
-https://<host>/send#<20 chars>      44 chars total
+https://<host>/send#<8 chars>      32 chars total on axio.qd.je
 ```
 
-- The secret is 15 random bytes from `crypto.getRandomValues`, base64url encoded
-  without padding. 15 bytes is the largest payload that fits 20 chars with no unused
-  padding bits, so `{20}` is exactly 120 bits of entropy.
+- The secret is 6 random bytes from `crypto.getRandomValues`, base64url encoded
+  without padding. 6 bytes is the largest payload that fits 8 chars with no unused
+  padding bits, so `{8}` is exactly 48 bits.
 - `id` is 32 hex chars and is **derived, not carried**:
   `id = hex(sha256(secret)[0..16])`. The client sends it when reserving (`"hash"`),
   reads it back as authoritative, and builds the link.
 - Knowing the id reveals nothing about the secret; the server learns only an opaque
   public name.
-- Exactly one link format exists. Links from earlier formats are dead by decision
-  (2026-11-28): the parser only accepts a 20-char key.
+- One format only. Anything that is not exactly 8 chars is rejected.
 - The fragment never reaches the server: browsers do not send `#...` in HTTP
   requests. That is the whole security model.
+
+### Why 48 bits is acceptable here
+
+| attack | result at 48 bits |
+|---|---|
+| online guessing | 2 req/s per IP via `limit_req`, so full enumeration is ~4.5 million years |
+| finding a target id | impossible without the key, the id is its hash |
+| offline brute of leaked ciphertext | ~3 days at 1e9 guesses/s, longer than the 24 h TTL |
+| id collision | needs ~16.8 million concurrent uploads (birthday bound) |
+
+The trade only holds while all of these are true: TTL stays at 24 h, `limit_req`
+stays on `/api/send`, and the store is not publicly readable. If the TTL is ever
+raised, or the rate limit removed, raise the key length with it.
 
 ## Key schedule
 
@@ -35,10 +47,8 @@ chunkIv(seq)   = ivRoot[0..8] || uint32_be(seq)          (12 bytes total)
 chunkAad(seq,isLast) = uint32_be(seq) || 0x00000000 || (isLast ? 0x01 : 0x00)   (9 bytes)
 ```
 
-The secret is stretched to a 128-bit AES key because WebCrypto rejects a 120-bit
-key (128/192/256 only). That is not free entropy: the key has at most the secret's
-120 bits of strength, which is the ceiling for a 20-character link and is the
-deliberate trade for short URLs on uploads that self-destruct within 24 hours.
+The secret is stretched to a 128-bit AES key because WebCrypto rejects a 48-bit key
+(128/192/256 only). This adds no entropy: the key holds at most the secret's 48 bits.
 
 ## Chunks
 

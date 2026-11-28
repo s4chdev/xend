@@ -6,10 +6,15 @@ The browser encrypts with AES-256-GCM. The key lives only in the URL fragment an
 never reaches the server, so the backend stores an id, ciphertext blobs, and a
 separately encrypted filename tag, and nothing else.
 
-Share links are short: `https://axio.qd.je/send#<20-char secret>`, 44 characters.
-The upload id is derived from the secret (`sha256(secret)[0..16]`) instead of being
-carried in the URL, and the secret is 15 bytes because that is the largest payload
-that fits 20 base64url chars with no padding bits.
+Share links are short: `https://axio.qd.je/send#<8-char secret>`, 32 characters. The
+upload id is derived from the secret (`sha256(secret)[0..16]`) rather than carried in
+the URL, and the secret is 6 bytes because that is the largest payload that fits 8
+base64url chars with no padding bits, giving exactly 48 bits.
+
+That key length is a deliberate trade for short links on self-destructing uploads.
+It holds because `/api/send` is rate limited to 2 req/s per IP, uploads expire in
+24 h, and the store is not publicly readable. Raise the key length if any of those
+change; `docs/wire-format.md` has the numbers.
 
 ## Layout
 
