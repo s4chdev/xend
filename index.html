@@ -275,10 +275,14 @@ const fmt = n => n>=1e9 ? (n/1e9).toFixed(2)+' GB' : n>=1e6 ? (n/1e6).toFixed(1)
                 : n>=1e3 ? (n/1e3).toFixed(1)+' KB' : n+' B';
 const fmtDur = s => s<=0 ? 'expired' : s<3600 ? Math.max(1,Math.round(s/60))+' min' : (Math.round(s/360/10)/10)+' h';
 
+const KEYBYTES = 15;   // 120-bit secret: exactly 20 base64url chars, no padding bits
 async function deriveKeys(raw){
-  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt','decrypt']);
-  const ivRoot = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
-  return {key, ivRoot};
+  // One hash drives everything: its first 16 bytes are the iv/id root, its last 16
+  // are the AES-128 key. WebCrypto rejects a 120-bit key (128/192/256 only), so the
+  // secret is stretched; the strength ceiling stays at the secret's 120 bits.
+  const material = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+  const key = await crypto.subtle.importKey('raw', material.slice(16, 32), 'AES-GCM', false, ['encrypt','decrypt']);
+  return {key, ivRoot: material.slice(0, 16)};
 }
 function chunkIv(ivRoot, seq){
   const iv = new Uint8Array(12);
@@ -311,19 +315,15 @@ function unb64url(s){
 }
 function hex(b){ let s=''; b.forEach(x=>s+=x.toString(16).padStart(2,'0')); return s; }
 function parseHash(h){
-  const s=(h||'').replace(/^#/,'');
-  // legacy long form: <32 hex id>:<43 char key>
-  let m = s.match(/^([a-f0-9]{32}):([A-Za-z0-9_-]{43})$/i);
-  if(m) return {id:m[1].toLowerCase(), keyB64:m[2], derived:false};
-  // current short form: key only, id is derived from it (see idFromRaw)
-  m = s.match(/^([A-Za-z0-9_-]{43})$/);
-  if(m) return {id:null, keyB64:m[1], derived:true};
-  return null;
+  // 20 chars of base64url = the 120-bit secret. The id is derived from it, never
+  // carried in the URL.
+  const m = (h||'').replace(/^#/,'').match(/^([A-Za-z0-9_-]{20})$/);
+  return m ? {id:null, keyB64:m[1]} : null;
 }
-// The server only needs an opaque public name for the upload, and the key already
-// determines one: sha256(key)[0..16]. ivRoot IS sha256(key), so no extra hash.
-// Knowing the id therefore reveals nothing about the key.
-function idFromRaw(raw, ivRoot){ return hex(new Uint8Array(ivRoot.buffer, 0, 16)); }
+// The server only needs an opaque public name for the upload, and the secret already
+// determines one: ivRoot[0..16], which is sha256(secret)[0..16] in both key modes.
+// Knowing the id therefore reveals nothing about the secret.
+function idFromIv(ivRoot){ return hex(ivRoot.subarray(0, 16)); }
 function setStage(n){
   if(!stages) return;
   stages.querySelectorAll('.stage').forEach(el=>{
@@ -398,12 +398,12 @@ async function start(){
   uprog.style.display=''; linkbox.classList.remove('show');
   try{
     if(!window.crypto || !crypto.subtle) throw new Error('WebCrypto unavailable — use a modern browser over HTTPS.');
-    const raw = crypto.getRandomValues(new Uint8Array(32));
+    const raw = crypto.getRandomValues(new Uint8Array(KEYBYTES));
     const {key, ivRoot} = await deriveKeys(raw);
     const nChunks = Math.max(1, Math.ceil(file.size / CHUNK));
 
     status.innerHTML='<span class="spinner"></span>Reserving id…';
-    const wantId = idFromRaw(raw, ivRoot);
+    const wantId = idFromIv(ivRoot);
     const r = await fetch(API+'?op=new', {method:'POST',
       headers:{ 'Content-Type':'application/json' },
       body: JSON.stringify({chunks:nChunks, size:file.size, ttl:ttlH, hash:wantId})});
@@ -445,7 +445,7 @@ async function start(){
     if(!mj.ok) throw new Error(mj.error||'meta failed');
 
     const frag = b64url(raw);
-    curLink = location.origin+'/send#'+frag;   // key only: 67 chars instead of 100
+    curLink = location.origin+'/send#'+frag;   // key only: 44 chars total
     linkEl.textContent = curLink;
     linkbox.classList.add('show');
     qrBox.classList.remove('show'); qrBox.innerHTML='';
@@ -511,10 +511,10 @@ async function initDownload(p){
   try{
     if(!window.crypto || !crypto.subtle) throw new Error('WebCrypto unavailable — open this link in a modern browser over HTTPS.');
     const raw = unb64url(p.keyB64);
-    if(raw.length!==32) throw new Error('Bad link: key is not 32 bytes.');
+    if(raw.length !== KEYBYTES) throw new Error('Bad link: expected a 20-character key.');
     const {key, ivRoot} = await deriveKeys(raw);
     dlCtx.key = key; dlCtx.ivRoot = ivRoot;
-    if(p.derived || !p.id){ p.id = idFromRaw(raw, ivRoot); dlCtx.id = p.id; }
+    p.id = dlCtx.id = idFromIv(ivRoot);
 
     const r = await fetch(API+'?op=info&id='+encodeURIComponent(p.id));
     if(r.status===404) throw new Error('Link not found — it may have been burned.');

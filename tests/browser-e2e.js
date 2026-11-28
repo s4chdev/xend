@@ -71,10 +71,9 @@ const PAYLOAD = 'axio-send-browser-test-payload';
     if (link) break;
     await p.waitForTimeout(400);
   }
-  const shortForm = !!link && /#([A-Za-z0-9_-]{43})$/.test(link);
-  const longForm  = !!link && /#([a-f0-9]{32}):([A-Za-z0-9_-]{43})$/.test(link);
-  check('upload produced a share link', shortForm || longForm,
-    (shortForm ? 'short form, ' : longForm ? 'legacy long form, ' : 'none, ') + (link ? link.length + ' chars' : ''));
+  const shortForm = !!link && /#([A-Za-z0-9_-]{20})$/.test(link);
+  check('upload produced a share link', shortForm,
+    (shortForm ? '20-char key, ' : 'wrong shape, ') + (link ? link.length + ' chars' : ''));
 
   if (!link) {
     await p.screenshot({ path: '/tmp/send-sender-fail.png' });
@@ -123,10 +122,11 @@ const PAYLOAD = 'axio-send-browser-test-payload';
   const dec = await p2.evaluate(async ({ keyB64, apiPath }) => {
     const s = keyB64.replace(/-/g, '+').replace(/_/g, '/');
     const raw = Uint8Array.from(atob(s + '='.repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
-    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    const ivRoot = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
-    // the upload id is derived, not carried: first 16 bytes of sha256(key) as hex
-    const id = Array.from(ivRoot.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+    const material = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+    const key = await crypto.subtle.importKey('raw', material.slice(16, 32), 'AES-GCM', false, ['decrypt']);
+    const ivRoot = material.slice(0, 16);
+    // the upload id is derived, not carried: first 16 bytes of sha256(secret) as hex
+    const id = Array.from(material.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
     const iv = new Uint8Array(12);
     iv.set(new Uint8Array(ivRoot.buffer, 0, 8), 0);        // seq 0 in the tail u32
     const aad = new Uint8Array(9);                          // seq=0, isLast=1 at index 8
@@ -143,8 +143,8 @@ const PAYLOAD = 'axio-send-browser-test-payload';
   const burned = await p.evaluate(async ({ keyB64, apiPath }) => {
     const s = keyB64.replace(/-/g, '+').replace(/_/g, '/');
     const raw = Uint8Array.from(atob(s + '='.repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
-    const ivRoot = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
-    const id = Array.from(ivRoot.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+    const material = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+    const id = Array.from(material.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
     const r = await fetch(apiPath + '?op=burn&id=' + id, { method: 'POST' });
     return r.status;
   }, { keyB64, apiPath: API_PATH });

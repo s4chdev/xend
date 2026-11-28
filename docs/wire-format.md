@@ -7,40 +7,38 @@ Change one side, change the other, or old links break.
 ## Share link
 
 ```
-https://<host>/send#<keyBase64url>          current, 67 chars total
-https://<host>/send#<id32hex>:<keyBase64url>  legacy, still accepted, 100 chars
+https://<host>/send#<20 chars>      44 chars total
 ```
 
-- `key` is exactly 32 random bytes from `crypto.getRandomValues`, base64url encoded
-  without padding (always 43 chars).
-- `id` is 32 lowercase hex chars (128 bits) and is **derived, not carried**:
-  `id = hex(sha256(key)[0..16])`. Since `ivRoot` is already `sha256(key)`, the id
-  is just the first 16 bytes of it.
-- Knowing the id reveals nothing about the key; the server learns only an opaque
+- The secret is 15 random bytes from `crypto.getRandomValues`, base64url encoded
+  without padding. 15 bytes is the largest payload that fits 20 chars with no unused
+  padding bits, so `{20}` is exactly 120 bits of entropy.
+- `id` is 32 hex chars and is **derived, not carried**:
+  `id = hex(sha256(secret)[0..16])`. The client sends it when reserving (`"hash"`),
+  reads it back as authoritative, and builds the link.
+- Knowing the id reveals nothing about the secret; the server learns only an opaque
   public name.
-- The client sends the derived id when reserving (`POST new` with `"hash"`), read it
-  back as the authoritative `id`, and builds the short link.
-- Both shapes parse. The long form exists only for links created before this change.
+- Exactly one link format exists. Links from earlier formats are dead by decision
+  (2026-11-28): the parser only accepts a 20-char key.
 - The fragment never reaches the server: browsers do not send `#...` in HTTP
   requests. That is the whole security model.
 
 ## Key schedule
 
 ```
-rawKey  = 32 random bytes                    (client only)
-aesKey  = importKey('raw', rawKey, 'AES-GCM')   encrypt + decrypt
-ivRoot  = SHA-256(rawKey)                    (32 bytes)
+material = sha256(secret)          32 bytes, one hash drives everything
+aesKey   = material[16..32]        AES-128 key
+ivRoot   = material[0..16]         16 bytes
+id       = hex(material[0..16])    same bytes as ivRoot
 
 chunkIv(seq)   = ivRoot[0..8] || uint32_be(seq)          (12 bytes total)
 chunkAad(seq,isLast) = uint32_be(seq) || 0x00000000 || (isLast ? 0x01 : 0x00)   (9 bytes)
 ```
 
-Note the AAD is 9 bytes: 4 seq bytes, 4 unused zero bytes, then the last-chunk
-flag at index 8. That gap is intentional-but-odd; preserve it exactly, or every
-existing upload stops decrypting.
-
-`seq` for the filename tag is the sentinel `0xFFFFFFFF`, so it can never collide
-with a real chunk index (chunks are capped at 128).
+The secret is stretched to a 128-bit AES key because WebCrypto rejects a 120-bit
+key (128/192/256 only). That is not free entropy: the key has at most the secret's
+120 bits of strength, which is the ceiling for a 20-character link and is the
+deliberate trade for short URLs on uploads that self-destruct within 24 hours.
 
 ## Chunks
 
