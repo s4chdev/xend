@@ -23,36 +23,76 @@ tests/browser-e2e.js          Playwright round trip through the real page
 
 ## Run it
 
+The app needs four things from the host: a store directory it can write, a sweep
+token file it can read, a systemd unit, and nginx in front of it. Nothing else.
+
 ```bash
+# store: owned by the service user, 0770 so nginx can read via X-Accel-Redirect
 sudo install -d -o www-data -g www-data -m 0770 /var/lib/axio/send
+
+# sweep token: 64 hex, readable by the service group
 sudo install -d -m 0750 -o root -g www-data /run/axio-send
 sudo openssl rand -hex 32 | sudo tee /run/axio-send/allow >/dev/null
 sudo chown root:www-data /run/axio-send/allow && sudo chmod 640 /run/axio-send/allow
 
+# build + install
 cd backend && go build -trimpath -ldflags "-s -w" -o sendd .
 sudo install -m 0755 sendd /usr/local/bin/sendd
 sudo install -m 0644 ../host/systemd/axio-send.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now axio-send
+
+# keep the token fresh (the unit reads it; the app never holds it in memory)
+sudo install -m 0644 ../deploy/cron.d-axio-send /etc/cron.d/axio-send
+
+# 15-minute expiry sweep
+sudo install -m 0755 ../scripts/axio-send-sweep.sh /usr/local/bin/axio-send-sweep.sh
+( crontab -l; echo "*/15 * * * * /usr/local/bin/axio-send-sweep.sh >> /var/log/axio-send-sweep.log 2>&1" ) | crontab -
 ```
 
-nginx terminates TLS and proxies the API; it also streams the ciphertext so the app
-never copies 6 MiB chunks through itself:
+The unit sets `SEND_ADDR=127.0.0.1:8099`, `SEND_STORE=/var/lib/axio/send`,
+`SEND_TOKEN_FILE=/run/axio-send/allow`, and `SEND_XACCEL=1`. That last one is what
+makes the process hand bytes to nginx instead of copying them itself; set it to `0`
+to have the service stream files directly (then drop the `/_axio-send/` alias).
+
+## nginx
+
+nginx terminates TLS, proxies the API, and serves the ciphertext straight off disk
+so the app never copies 6 MiB chunks through itself. This is the whole surface:
 
 ```nginx
+# http context, once
+limit_req_zone $binary_remote_addr zone=axioapi:10m rate=2r/s;
+
+# server context
+location = /send {
+    add_header Cache-Control "no-cache";
+    try_files /send/index.html =404;
+}
+location = /send/ { return 301 /send; }
+location = /send/qrcode.min.js {
+    expires 1d;
+    try_files /send/qrcode.min.js =404;
+}
+
 location /api/send {
-    client_max_body_size 9m;
+    client_max_body_size 9m;        # one 6 MiB chunk + GCM tag + slack
+    limit_req zone=axioapi burst=25 nodelay;
     proxy_pass http://127.0.0.1:8099/send;
     proxy_http_version 1.1;
-    proxy_request_buffering off;
+    proxy_request_buffering off;    # the service drains bodies before refusing
+    proxy_read_timeout 180s;
+    proxy_send_timeout 180s;
 }
+
 location ^~ /_axio-send/ {
     internal;                       # reachable only via X-Accel-Redirect
     alias /var/lib/axio/send/;
 }
 ```
 
-The frontend expects the app shell at `/send`: `location = /send` serves
-`index.html`, and `qrcode.min.js` sits beside it at `/send/qrcode.min.js`.
+If the host already injects something into `</head>` with `sub_filter`, add
+`sub_filter '</head>' '</head>';` to the `/send` block to override it and keep the
+page untouched.
 
 ## Verify
 
@@ -68,7 +108,9 @@ link, checks the page decrypts the name, then decrypts chunk 0 independently fro
 
 ## Limits
 
-512 MB per file, 2 GB store watermark, 24 h max TTL, 6 MiB chunks, 2 req/s per IP.
+512 MB per file, 2 GB store watermark, 24 h max TTL, 128 chunks, 6 MiB per chunk.
+The 2 req/s per IP is nginx's `limit_req` zone, not the app: with `burst=25` a 512 MB
+upload in 6 MiB pieces goes through fine, but a tight retry loop gets 503s.
 
 ## Security notes
 
