@@ -7,13 +7,20 @@ Change one side, change the other, or old links break.
 ## Share link
 
 ```
-https://<host>/send#<id32hex>:<keyBase64url>
+https://<host>/send#<keyBase64url>          current, 67 chars total
+https://<host>/send#<id32hex>:<keyBase64url>  legacy, still accepted, 100 chars
 ```
 
-- `id` is 32 lowercase hex chars (128 bits, server-generated).
 - `key` is exactly 32 random bytes from `crypto.getRandomValues`, base64url encoded
   without padding (always 43 chars).
-- Parsed client-side with `/^#([a-f0-9]{32}):([A-Za-z0-9_-]{43})$/i`.
+- `id` is 32 lowercase hex chars (128 bits) and is **derived, not carried**:
+  `id = hex(sha256(key)[0..16])`. Since `ivRoot` is already `sha256(key)`, the id
+  is just the first 16 bytes of it.
+- Knowing the id reveals nothing about the key; the server learns only an opaque
+  public name.
+- The client sends the derived id when reserving (`POST new` with `"hash"`), read it
+  back as the authoritative `id`, and builds the short link.
+- Both shapes parse. The long form exists only for links created before this change.
 - The fragment never reaches the server: browsers do not send `#...` in HTTP
   requests. That is the whole security model.
 
@@ -70,8 +77,12 @@ HTTP 409 (`chunk already uploaded`) instead of silently overwriting.
 All ops are `?op=` on `/api/send`. Responses are JSON except `chunk` and `getmeta`,
 which stream raw octets via `X-Accel-Redirect`.
 
-`POST new` body `{chunks, size, ttl}` -> `{ok:true, id}`
+`POST new` body `{chunks, size, ttl, hash?}` -> `{ok:true, id}`
   - `chunks` 1..128, `size` 1..536870912, `ttl` clamped to 1..24 hours
+  - `hash` is the optional client-derived id; when present the server uses it
+    verbatim (must match `^[a-f0-9]{32}$`) and answers 409 if that id already
+    exists, so two uploads can never share a name. Omit it and the server
+    generates a random id, which is what the legacy long-form link does.
   - Fails 507 when the store watermark (2 GiB) is exceeded
 
 `POST put?id&seq` raw ciphertext -> `{ok:true}` | 409 already uploaded | 400 bad seq

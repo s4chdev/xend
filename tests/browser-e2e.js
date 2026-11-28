@@ -71,8 +71,10 @@ const PAYLOAD = 'axio-send-browser-test-payload';
     if (link) break;
     await p.waitForTimeout(400);
   }
-  check('upload produced a share link', !!link && /#([a-f0-9]{32}):([A-Za-z0-9_-]{43})$/.test(link),
-    link ? link.slice(0, 64) + '...' : 'none');
+  const shortForm = !!link && /#([A-Za-z0-9_-]{43})$/.test(link);
+  const longForm  = !!link && /#([a-f0-9]{32}):([A-Za-z0-9_-]{43})$/.test(link);
+  check('upload produced a share link', shortForm || longForm,
+    (shortForm ? 'short form, ' : longForm ? 'legacy long form, ' : 'none, ') + (link ? link.length + ' chars' : ''));
 
   if (!link) {
     await p.screenshot({ path: '/tmp/send-sender-fail.png' });
@@ -83,8 +85,8 @@ const PAYLOAD = 'axio-send-browser-test-payload';
   }
 
   const frag = link.split('#')[1];
-  const id = frag.split(':')[0];
-  const keyB64 = frag.split(':')[1];
+  const parts = frag.split(':');
+  const keyB64 = parts.length === 2 ? parts[1] : parts[0];
 
   const status = await p.evaluate(() => document.getElementById('status').textContent);
   check('sender reports completion', /Done/.test(status), status.slice(0, 70));
@@ -118,11 +120,13 @@ const PAYLOAD = 'axio-send-browser-test-payload';
     vitals.chunks === '1' && !vitals.disabled, JSON.stringify(vitals));
 
   // independent decrypt straight from docs/wire-format.md, bypassing page code
-  const dec = await p2.evaluate(async ({ id, keyB64, apiPath }) => {
+  const dec = await p2.evaluate(async ({ keyB64, apiPath }) => {
     const s = keyB64.replace(/-/g, '+').replace(/_/g, '/');
     const raw = Uint8Array.from(atob(s + '='.repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     const ivRoot = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+    // the upload id is derived, not carried: first 16 bytes of sha256(key) as hex
+    const id = Array.from(ivRoot.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
     const iv = new Uint8Array(12);
     iv.set(new Uint8Array(ivRoot.buffer, 0, 8), 0);        // seq 0 in the tail u32
     const aad = new Uint8Array(9);                          // seq=0, isLast=1 at index 8
@@ -132,14 +136,18 @@ const PAYLOAD = 'axio-send-browser-test-payload';
     const pt = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 }, key, ct);
     return new TextDecoder().decode(pt);
-  }, { id, keyB64, apiPath: API_PATH });
+  }, { keyB64, apiPath: API_PATH });
   check('independent AES-GCM decrypt of chunk 0', dec === PAYLOAD, JSON.stringify(dec));
 
   // keep the store clean
-  const burned = await p.evaluate(async ({ id, apiPath }) => {
+  const burned = await p.evaluate(async ({ keyB64, apiPath }) => {
+    const s = keyB64.replace(/-/g, '+').replace(/_/g, '/');
+    const raw = Uint8Array.from(atob(s + '='.repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
+    const ivRoot = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+    const id = Array.from(ivRoot.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
     const r = await fetch(apiPath + '?op=burn&id=' + id, { method: 'POST' });
     return r.status;
-  }, { id, apiPath: API_PATH });
+  }, { keyB64, apiPath: API_PATH });
   check('burn after test', burned === 200, 'HTTP ' + burned);
 
   await p.screenshot({ path: '/tmp/send-sender.png' });

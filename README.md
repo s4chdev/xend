@@ -6,6 +6,10 @@ The browser encrypts with AES-256-GCM. The key lives only in the URL fragment an
 never reaches the server, so the backend stores an id, ciphertext blobs, and a
 separately encrypted filename tag, and nothing else.
 
+Share links are short by design: `https://axio.qd.je/send#<43-char key>`, 67
+characters, because the upload id is derived from the key (`sha256(key)[0..16]`)
+instead of being carried in the URL.
+
 ## Layout
 
 ```

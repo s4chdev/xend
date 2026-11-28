@@ -200,9 +200,10 @@ func (s *server) remove(dir string) { _ = os.RemoveAll(dir) }
 
 func (s *server) opNew(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Chunks int   `json:"chunks"`
-		Size   int64 `json:"size"`
-		TTL    int   `json:"ttl"`
+		Chunks int    `json:"chunks"`
+		Size   int64  `json:"size"`
+		TTL    int    `json:"ttl"`
+		Hash   string `json:"hash"` // optional client-derived id: sha256(key)[0..16]
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
 	if err != nil {
@@ -238,17 +239,37 @@ func (s *server) opNew(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var dir string
-	for i := 0; i < 5; i++ { // 128 bits of id: collisions are effectively impossible
-		raw := make([]byte, 16)
-		if _, err := rand.Read(raw); err != nil {
+	if in.Hash != "" {
+		// Client-derived id: the key already determines the name, so the share link
+		// does not have to carry an id at all. Creating is atomic, so a second
+		// upload that lands on the same id gets a 409 instead of clobbering it.
+		if !idRe.MatchString(in.Hash) {
+			fail(w, r, 400, "bad hash")
+			return
+		}
+		d := s.dir(in.Hash)
+		if err := os.Mkdir(d, 0o770); err != nil {
+			if errors.Is(err, os.ErrExist) {
+				fail(w, r, 409, "id already reserved")
+				return
+			}
 			fail(w, r, 500, "storage error")
 			return
 		}
-		id := hex.EncodeToString(raw)
-		d := s.dir(id)
-		if err := os.Mkdir(d, 0o770); err == nil {
-			dir = d
-			break
+		dir = d
+	} else {
+		for i := 0; i < 5; i++ { // 128 bits of id: collisions are effectively impossible
+			raw := make([]byte, 16)
+			if _, err := rand.Read(raw); err != nil {
+				fail(w, r, 500, "storage error")
+				return
+			}
+			id := hex.EncodeToString(raw)
+			d := s.dir(id)
+			if err := os.Mkdir(d, 0o770); err == nil {
+				dir = d
+				break
+			}
 		}
 	}
 	if dir == "" {

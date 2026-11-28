@@ -309,11 +309,21 @@ function unb64url(s){
   while(s.length%4) s+='=';
   return Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 }
+function hex(b){ let s=''; b.forEach(x=>s+=x.toString(16).padStart(2,'0')); return s; }
 function parseHash(h){
-  const m = (h||'').match(/^#([a-f0-9]{32}):([A-Za-z0-9_-]{43})$/i);
-  if(!m) return null;
-  return {id: m[1].toLowerCase(), keyB64: m[2]};
+  const s=(h||'').replace(/^#/,'');
+  // legacy long form: <32 hex id>:<43 char key>
+  let m = s.match(/^([a-f0-9]{32}):([A-Za-z0-9_-]{43})$/i);
+  if(m) return {id:m[1].toLowerCase(), keyB64:m[2], derived:false};
+  // current short form: key only, id is derived from it (see idFromRaw)
+  m = s.match(/^([A-Za-z0-9_-]{43})$/);
+  if(m) return {id:null, keyB64:m[1], derived:true};
+  return null;
 }
+// The server only needs an opaque public name for the upload, and the key already
+// determines one: sha256(key)[0..16]. ivRoot IS sha256(key), so no extra hash.
+// Knowing the id therefore reveals nothing about the key.
+function idFromRaw(raw, ivRoot){ return hex(new Uint8Array(ivRoot.buffer, 0, 16)); }
 function setStage(n){
   if(!stages) return;
   stages.querySelectorAll('.stage').forEach(el=>{
@@ -393,9 +403,10 @@ async function start(){
     const nChunks = Math.max(1, Math.ceil(file.size / CHUNK));
 
     status.innerHTML='<span class="spinner"></span>Reserving id…';
+    const wantId = idFromRaw(raw, ivRoot);
     const r = await fetch(API+'?op=new', {method:'POST',
       headers:{ 'Content-Type':'application/json' },
-      body: JSON.stringify({chunks:nChunks, size:file.size, ttl:ttlH})});
+      body: JSON.stringify({chunks:nChunks, size:file.size, ttl:ttlH, hash:wantId})});
     if(!r.ok) throw new Error('reserve failed: HTTP '+r.status);
     const j = await r.json();
     if(!j.ok) throw new Error(j.error||'reserve failed');
@@ -434,7 +445,7 @@ async function start(){
     if(!mj.ok) throw new Error(mj.error||'meta failed');
 
     const frag = b64url(raw);
-    curLink = location.origin+'/send#'+id+':'+frag;
+    curLink = location.origin+'/send#'+frag;   // key only: 67 chars instead of 100
     linkEl.textContent = curLink;
     linkbox.classList.add('show');
     qrBox.classList.remove('show'); qrBox.innerHTML='';
@@ -503,6 +514,7 @@ async function initDownload(p){
     if(raw.length!==32) throw new Error('Bad link: key is not 32 bytes.');
     const {key, ivRoot} = await deriveKeys(raw);
     dlCtx.key = key; dlCtx.ivRoot = ivRoot;
+    if(p.derived || !p.id){ p.id = idFromRaw(raw, ivRoot); dlCtx.id = p.id; }
 
     const r = await fetch(API+'?op=info&id='+encodeURIComponent(p.id));
     if(r.status===404) throw new Error('Link not found — it may have been burned.');
