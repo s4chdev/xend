@@ -79,8 +79,9 @@ which stream raw octets via `X-Accel-Redirect`.
   - `chunks` 1..128, `size` 1..536870912, `ttl` clamped to 1..24 hours
   - `hash` is the optional client-derived id; when present the server uses it
     verbatim (must match `^[a-f0-9]{32}$`) and answers 409 if that id already
-    exists, so two uploads can never share a name. Omit it and the server
-    generates a random id, which is what the legacy long-form link does.
+    exists, so two uploads can never share a name. The frontend always sends it.
+    Omit it and the server generates a random id, which is available for tooling
+    but produces an upload that no short link can address.
   - Fails 507 when the store watermark (2 GiB) is exceeded
 
 `POST put?id&seq` raw ciphertext -> `{ok:true}` | 409 already uploaded | 400 bad seq
