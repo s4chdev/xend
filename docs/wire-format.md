@@ -1,6 +1,7 @@
 # Wire format
 
-Everything here is the contract between `index.html` and `api/send-api.php`.
+Everything here is the contract between `index.html` and the backend in
+`backend/main.go`.
 Change one side, change the other, or old links break.
 
 ## Share link
@@ -85,8 +86,8 @@ which stream raw octets via `X-Accel-Redirect`.
 
 `POST burn?id` -> `{ok:true}`, deletes immediately (404 if id is unknown)
 
-CLI only (`php api/send-api.php op=sweep key=<64hex>`): deletes expired uploads
-and dead reservations. Never reachable over HTTP.
+CLI only (`sendd sweep -key <64hex>`, and `sendd burn -key <64hex> -id <32hex>`):
+deletes expired uploads and dead reservations. Never reachable over HTTP.
 
 ## Status codes the client reacts to
 

@@ -1,8 +1,8 @@
 // axio send - end to end encrypted file transfer backend.
 //
-// Wire-compatible port of api/send-api.php. The browser encrypts with
-// AES-256-GCM and keeps the key in the URL fragment, so this service only ever
-// sees: an id, ciphertext blobs, and a separately encrypted filename tag.
+// The browser encrypts with AES-256-GCM and keeps the key in the URL fragment,
+// so this service only ever sees: an id, ciphertext blobs, and a separately
+// encrypted filename tag.
 //
 //	POST /send?op=new   {chunks,size,ttl}   -> {ok,id}
 //	POST /send?op=put   ?id&seq  (octets)   -> {ok}
@@ -603,9 +603,9 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 		// 6 MiB chunks over a slow phone link need headroom, and this also
 		// caps how long a stuck upload can hold a connection.
-		WriteTimeout: 180 * time.Second,
-		ReadTimeout:  180 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		WriteTimeout:   180 * time.Second,
+		ReadTimeout:    180 * time.Second,
+		IdleTimeout:    60 * time.Second,
 		MaxHeaderBytes: 16 << 10,
 	}
 
