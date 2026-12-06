@@ -549,7 +549,10 @@ drop.addEventListener('drop', e=>{
   const list = e.dataTransfer && e.dataTransfer.files;
   if(list && list.length) addFiles(list, true);      // dropped files append
 });
-fileIn.addEventListener('change', ()=>{ if(fileIn.files.length) addFiles(fileIn.files, false); });
+fileIn.addEventListener('change', ()=>{
+  if(fileIn.files.length) addFiles(fileIn.files, true);   // a second pick adds, never replaces
+  fileIn.value = '';                                      // so re-picking a removed file fires again
+});
 go.addEventListener('click', start);
 $('clear').addEventListener('click', ()=>{ entries=[]; fileIn.value=''; renderFiles(); });
 $('again').addEventListener('click', ()=>{

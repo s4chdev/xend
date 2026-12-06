@@ -276,10 +276,46 @@ async function legacyTag(ctx) {
   await p.close(); await r.close();
 }
 
+// picking a second file must add to the list, not replace the first
+async function pickTwice(ctx) {
+  const p = await ctx.newPage();
+  await p.goto(BASE + '/send', { waitUntil: 'domcontentloaded' });
+  await p.waitForTimeout(400);
+  const rows = () => p.evaluate(() => ({
+    names: Array.from(document.querySelectorAll('#picklist .fpick .fn')).map(e => e.textContent),
+    sum: document.getElementById('picksum').textContent,
+  }));
+
+  await stage(p, [{ name: 'one.txt', seed: 11, size: 400 }]);
+  let s = await rows();
+  check('first pick stages one file', s.names.join(',') === 'one.txt', JSON.stringify(s));
+
+  await stage(p, [{ name: 'two.txt', seed: 12, size: 500 }]);
+  s = await rows();
+  check('second pick appends and keeps the first', s.names.join(',') === 'one.txt,two.txt', JSON.stringify(s));
+  check('summary counts both staged files', /^2 files · /.test(s.sum), s.sum);
+
+  await p.click('#picklist .fpick:nth-child(1) .x');
+  s = await rows();
+  check('removing a row keeps the other file', s.names.join(',') === 'two.txt', JSON.stringify(s));
+
+  await stage(p, [{ name: 'one.txt', seed: 11, size: 400 }]);
+  s = await rows();
+  check('re-picking a removed file appends it back', s.names.join(',') === 'two.txt,one.txt', JSON.stringify(s));
+
+  await stage(p, [{ name: 'one.txt', seed: 13, size: 77 }]);
+  s = await rows();
+  check('same name, different bytes becomes one (2).txt',
+    s.names.join(',') === 'two.txt,one.txt,one (2).txt', JSON.stringify(s));
+
+  await p.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ args: ['--no-sandbox'] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   try {
+    await pickTwice(ctx);
     await multiSmall(ctx);
     if (EDGE) await multiEdge(ctx);
     await legacyTag(ctx);
