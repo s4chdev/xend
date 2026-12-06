@@ -130,6 +130,20 @@ h2:before{content:'\25A6';font-size:9px;margin-right:8px;color:var(--green)}
 .pubfoot{margin-top:40px;text-align:center;color:var(--faint);font-size:11px;letter-spacing:.02em}
 main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
+#pick{display:none;margin-top:10px}
+#pick.show{display:block}
+.pickhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;font-size:11px;color:var(--faint);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.fpick{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(180deg,var(--panel-hi),var(--panel));margin-bottom:8px}
+.fpick .fi{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line-hi);border-radius:var(--radius);background:#0a0e12;color:var(--blue);font-size:13px;flex-shrink:0}
+.fpick .fn{font-size:12.5px;font-weight:600;color:var(--text);word-break:break-all}
+.fpick .fs{font-size:11px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
+.fpick .x{margin-left:auto;flex:none}
+.dlrow{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(180deg,var(--panel-hi),var(--panel));margin-bottom:8px}
+.dlrow .fi{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line-hi);border-radius:var(--radius);background:#0a0e12;color:var(--green-soft);font-size:14px;flex-shrink:0}
+.dlrow .fn{font-size:12.5px;font-weight:600;color:var(--text);word-break:break-all}
+.dlrow .fs{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dlrow button{margin-left:auto;flex:none}
+#dl-list{display:none;margin-top:4px}
 @media(max-width:720px){.shell{padding:32px 18px 56px}.stages,.how,.vitals{grid-template-columns:1fr}.linkrow{flex-direction:column}.copybtn{width:100%}}
 @media(max-width:380px){.shell{padding:24px 14px 48px}.page-title{font-size:22px}}
 @media(prefers-reduced-motion:reduce){main{animation:none}.spinner{animation:none}}
@@ -145,27 +159,26 @@ main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
 <!-- ============ UPLOAD VIEW ============ -->
 <div class="view" id="view-upload">
   <div class="panel">
-    <div class="section-head"><h2>send a file</h2><span>AES-256-GCM · browser-side</span></div>
+    <div class="section-head"><h2>send files</h2><span>AES-256-GCM &middot; browser-side</span></div>
     <div class="stages" id="stages" aria-hidden="true">
       <div class="stage active" data-s="1"><span class="n">1</span> pick file</div>
       <div class="stage" data-s="2"><span class="n">2</span> encrypt + upload</div>
       <div class="stage" data-s="3"><span class="n">3</span> share link</div>
     </div>
-    <div id="drop" class="drop" role="button" tabindex="0" aria-label="Choose a file to send">
+    <div id="drop" class="drop" role="button" tabindex="0" aria-label="Choose files to send">
       <div class="di">&#8648;</div>
-      <div class="big">Drop a file here, or click to browse</div>
+      <div class="big">Drop files here, or click to browse</div>
       <div class="small">encrypted in your browser before a single byte uploads</div>
-      <div class="limit">max 512 MB · plain text never touches the server</div>
+      <div class="limit">one link, up to 64 files · 512 MB total · plain text never touches the server</div>
     </div>
-    <input id="file" type="file" hidden>
+    <input id="file" type="file" multiple hidden>
 
-    <div id="pick" class="filerow">
-      <div class="fi">▣</div>
-      <div style="min-width:0">
-        <div class="fn" id="fname"></div>
-        <div class="fs" id="fsize"></div>
+    <div id="pick">
+      <div class="pickhead">
+        <span id="picksum"></span>
+        <button class="ghost" id="clear" aria-label="Remove all files">clear all &#10005;</button>
       </div>
-      <button class="ghost x" id="clear" aria-label="Remove file">&#10005;</button>
+      <div id="picklist"></div>
     </div>
 
     <div class="optrow">
@@ -188,7 +201,7 @@ main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
     <div class="status" id="status" aria-live="polite"></div>
 
     <div class="linkbox" id="linkbox">
-      <div class="lbl">share this link — it is the key</div>
+      <div class="lbl">share this link, it is the key</div>
       <div class="linkrow">
         <code id="link"></code>
         <button class="copybtn" id="copy">Copy</button>
@@ -206,7 +219,7 @@ main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
 
   <h2>how it works</h2>
   <div class="how">
-    <div class="vital"><div class="label">01 · pick</div><div class="val">You choose a file. Nothing uploads yet.</div></div>
+    <div class="vital"><div class="label">01 · pick</div><div class="val">You choose one file or fifty. Nothing uploads yet.</div></div>
     <div class="vital"><div class="label">02 · encrypt</div><div class="val">AES-256-GCM locks it locally, per 6 MB chunk.</div></div>
     <div class="vital"><div class="label">03 · share</div><div class="val">Link holds the key. Server keeps only cipher text.</div></div>
   </div>
@@ -224,11 +237,13 @@ main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
       </div>
     </div>
     <div class="vitals" id="dl-vitals" style="display:none">
-      <div class="vital"><div class="label">size</div><div class="val" id="dl-size">—</div></div>
-      <div class="vital"><div class="label">chunks</div><div class="val" id="dl-chunks">—</div></div>
-      <div class="vital"><div class="label">expires in</div><div class="val" id="dl-exp">—</div></div>
+      <div class="vital"><div class="label">size</div><div class="val" id="dl-size">·</div></div>
+      <div class="vital"><div class="label" id="dl-mid-label">chunks</div><div class="val" id="dl-chunks">·</div></div>
+      <div class="vital"><div class="label">expires in</div><div class="val" id="dl-exp">·</div></div>
     </div>
     <button class="btn go" id="dl-go" disabled>Download + decrypt</button>
+    <div id="dl-list"></div>
+    <button class="btn go" id="dl-all" style="display:none">Download all as zip</button>
     <div id="dlprog" style="display:none">
       <div class="meter"><i id="dlbar"></i></div>
       <div class="meter-label"><span id="dlpct">0%</span><span id="dlchunk"></span></div>
@@ -244,9 +259,10 @@ main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
 
 <h2>security notes</h2>
 <div class="panel" style="padding:16px 18px;font-size:11.5px;color:var(--muted);line-height:1.7">
-  Server sees only: random id · chunk count · byte size · expiry. File name and contents stay encrypted.
-  Anyone with the link can download — treat the link itself as the secret. Link format:
-  <span style="font-family:inherit;color:var(--green-soft)">/send#&lt;file-id&gt;:&lt;key&gt;</span> — both parts required.
+  Server sees only: random id · chunk count · byte size · expiry. File names, file sizes and contents
+  stay encrypted. One link can carry up to 64 files, and the server cannot tell how many.
+  Anyone with the link can download, so treat the link itself as the secret. Link format:
+  <span style="font-family:inherit;color:var(--green-soft)">/send#&lt;8-char key&gt;</span>, the whole key, nothing else.
 </div>
 
 <div class="pubfoot">axio send · end-to-end encrypted · links self-destruct</div>
@@ -257,18 +273,22 @@ main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
 <script>
 'use strict';
 const CHUNK = 6 * 1024 * 1024;          // 6 MiB plaintext per chunk
-const MAXFILE = 512 * 1024 * 1024;      // 512 MB cap
+const MAXFILE = 512 * 1024 * 1024;      // 512 MB cap for the whole link
+const MAXFILES = 64;                    // keeps the manifest under the 16 KiB meta cap
 const API = '/api/send';
 
 const $ = id => document.getElementById(id);
 const viewUp = $('view-upload'), viewDl = $('view-download');
-const drop=$('drop'), fileIn=$('file'), pick=$('pick'), fname=$('fname'),
-      fsize=$('fsize'), go=$('go'), bar=$('bar'), uprog=$('uprog'),
+const drop=$('drop'), fileIn=$('file'), pick=$('pick'), picklist=$('picklist'),
+      picksum=$('picksum'), go=$('go'), bar=$('bar'), uprog=$('uprog'),
       pct=$('pct'), chunklbl=$('chunklbl'), chunkest=$('chunkest'),
       status=$('status'), linkbox=$('linkbox'), linkEl=$('link'),
       qrBox=$('qr'), warn=$('warn'), stages=$('stages');
 
-let file=null, curLink=null, curId=null, ttlH=24;
+// One link carries one key and one TTL, so a transfer is a list of files that
+// share it. Each entry keeps the original File for reading plus the display name,
+// which is only ever sent inside the encrypted manifest.
+let entries=[], curLink=null, curId=null, ttlH=24;
 
 /* ---------- shared crypto ---------- */
 const fmt = n => n>=1e9 ? (n/1e9).toFixed(2)+' GB' : n>=1e6 ? (n/1e6).toFixed(1)+' MB'
@@ -336,6 +356,172 @@ function setStage(n){
 }
 function escapeHtml(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
+/* ---------- manifest: the encrypted filename tag ----------
+   Versioned by its first byte, because a legacy tag always starts with 0x00
+   (its first two bytes are a name length <= 255):
+
+     legacy : uint16_be(nameLen) || utf8(name)                      one file
+     v2     : 0x01 || uint16_be(count) || count * { uint16_be(nameLen) || utf8(name) || uint64_be(size) }
+
+   Sizes are what let a receiver split the concatenated chunk stream back into
+   files, and download a single file by fetching only the chunks it covers. */
+const META_V2 = 1;
+const MAXNAME = 255;
+
+function nameBytes(name){
+  const enc = new TextEncoder().encode(name);
+  return enc.length <= MAXNAME ? enc : enc.subarray(0, MAXNAME);
+}
+function buildManifest(list){
+  const head = new Uint8Array(3);
+  head[0] = META_V2;
+  new DataView(head.buffer).setUint16(1, list.length, false);
+  const parts = [head];
+  for(const e of list){
+    const nb = nameBytes(e.name);
+    const rec = new Uint8Array(2 + nb.length + 8);
+    const dv = new DataView(rec.buffer);
+    dv.setUint16(0, nb.length, false);
+    rec.set(nb, 2);
+    const size = e.f.size;
+    dv.setUint32(2 + nb.length, Math.floor(size / 4294967296), false);
+    dv.setUint32(6 + nb.length, size >>> 0, false);
+    parts.push(rec);
+  }
+  return concatBytes(parts);
+}
+function parseMeta(pt, total){
+  if(pt.length >= 3 && pt[0] === META_V2){
+    const dv = new DataView(pt.buffer, pt.byteOffset, pt.byteLength);
+    const n = dv.getUint16(1, false);
+    if(n < 1 || n > MAXFILES) throw new Error('Bad manifest: '+n+' files.');
+    const out = [];
+    let p = 3, off = 0;
+    for(let i=0;i<n;i++){
+      if(p + 2 > pt.length) throw new Error('Truncated manifest.');
+      const len = dv.getUint16(p, false); p += 2;
+      if(p + len + 8 > pt.length) throw new Error('Truncated manifest.');
+      const name = new TextDecoder().decode(pt.subarray(p, p+len)); p += len;
+      const hi = dv.getUint32(p, false), lo = dv.getUint32(p+4, false); p += 8;
+      const size = hi * 4294967296 + lo;
+      out.push({name: name || 'file '+(i+1), size, offset: off});
+      off += size;
+    }
+    if(off !== total) throw new Error('Manifest and upload size disagree.');
+    return out;
+  }
+  // legacy single-file tag: the name, and the size comes from info.json
+  const len = (pt[0]<<8) | pt[1];
+  const name = new TextDecoder().decode(pt.subarray(2, 2+len)) || 'encrypted file';
+  return [{name, size: total, offset: 0}];
+}
+
+function concatBytes(parts){
+  let n = 0;
+  for(const p of parts) n += p.length;
+  const out = new Uint8Array(n);
+  let o = 0;
+  for(const p of parts){ out.set(p, o); o += p.length; }
+  return out;
+}
+// The upload is the files concatenated in order, so a chunk can straddle two
+// files. Reading a chunk means walking the pieces that overlap it.
+async function readRange(list, start, end){
+  const out = new Uint8Array(end - start);
+  let off = 0;
+  for(const f of list){
+    const fStart = off;
+    off += f.size;
+    if(f.size < 1) continue;
+    const s = Math.max(start, fStart), e = Math.min(end, off);
+    if(s >= e) continue;
+    out.set(new Uint8Array(await f.slice(s - fStart, e - fStart).arrayBuffer()), s - start);
+  }
+  return out;
+}
+function chunkSpan(offset, size){
+  if(size < 1) return [0, -1];
+  return [Math.floor(offset / CHUNK), Math.floor((offset + size - 1) / CHUNK)];
+}
+
+/* ---------- store-only zip, so "download all" is one save, not N ---------- */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for(let n=0;n<256;n++){
+    let c = n;
+    for(let k=0;k<8;k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(u8){
+  let crc = 0xFFFFFFFF;
+  for(let i=0;i<u8.length;i++) crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ u8[i]) & 0xFF];
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(list){
+  const enc = new TextEncoder();
+  const now = new Date();
+  const dtime = ((now.getHours()&31)<<11) | ((now.getMinutes()&63)<<5) | ((Math.floor(now.getSeconds()/2))&31);
+  const ddate = (((now.getFullYear()-1980)&127)<<9) | (((now.getMonth()+1)&15)<<5) | (now.getDate()&31);
+  const local = [], central = [];
+  let offset = 0;
+  for(const e of list){
+    const nb = enc.encode(e.name);
+    const crc = crc32(e.data);
+    const lh = new Uint8Array(30 + nb.length);
+    const dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true);
+    dv.setUint16(4, 20, true);        // version needed
+    dv.setUint16(6, 0x0800, true);    // names are UTF-8
+    dv.setUint16(8, 0, true);         // method 0: stored, already encrypted once
+    dv.setUint16(10, dtime, true);
+    dv.setUint16(12, ddate, true);
+    dv.setUint32(14, crc, true);
+    dv.setUint32(18, e.data.length, true);
+    dv.setUint32(22, e.data.length, true);
+    dv.setUint16(26, nb.length, true);
+    dv.setUint16(28, 0, true);
+    lh.set(nb, 30);
+    local.push(lh, e.data);
+
+    const ch = new Uint8Array(46 + nb.length);
+    const cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, dtime, true);
+    cv.setUint16(14, ddate, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, e.data.length, true);
+    cv.setUint32(24, e.data.length, true);
+    cv.setUint16(28, nb.length, true);
+    cv.setUint32(42, offset, true);
+    ch.set(nb, 46);
+    central.push(ch);
+    offset += lh.length + e.data.length;
+  }
+  let cdSize = 0;
+  for(const c of central) cdSize += c.length;
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, list.length, true);
+  ev.setUint16(10, list.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...local, ...central, eocd], {type:'application/zip'});
+}
+function saveBlob(blob, name){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name || 'download';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 60*1000);
+}
+
 /* ---------- routing ---------- */
 function route(){
   const p = parseHash(location.hash);
@@ -353,77 +539,132 @@ document.querySelectorAll('.seg button').forEach(b=>{
   });
 });
 
-/* ---------- upload ---------- */
+/* ---------- picking files ---------- */
 drop.addEventListener('click', ()=>fileIn.click());
 drop.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); fileIn.click(); }});
 drop.addEventListener('dragover', e=>{e.preventDefault();drop.classList.add('over')});
 drop.addEventListener('dragleave', ()=>drop.classList.remove('over'));
 drop.addEventListener('drop', e=>{
   e.preventDefault(); drop.classList.remove('over');
-  if(e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+  const list = e.dataTransfer && e.dataTransfer.files;
+  if(list && list.length) addFiles(list, true);      // dropped files append
 });
-fileIn.addEventListener('change', ()=>{ if(fileIn.files.length) setFile(fileIn.files[0]) });
-$('clear').addEventListener('click', ()=>setFile(null));
+fileIn.addEventListener('change', ()=>{ if(fileIn.files.length) addFiles(fileIn.files, false); });
 go.addEventListener('click', start);
+$('clear').addEventListener('click', ()=>{ entries=[]; fileIn.value=''; renderFiles(); });
 $('again').addEventListener('click', ()=>{
-  fileIn.value=''; setFile(null);
-  linkbox.classList.remove('show'); warn.classList.remove('show');
-  setStage(1); status.textContent='Ready for the next file.';
+  entries=[]; fileIn.value=''; renderFiles();
+  status.textContent='Ready for the next transfer.';
   history.replaceState(null,'',location.pathname);
 });
 
-function setFile(f){
-  file=f; warn.classList.remove('show'); linkbox.classList.remove('show');
-  qrBox.classList.remove('show'); qrBox.innerHTML='';
-  uprog.style.display='none'; bar.style.width='0%'; pct.textContent='0%'; chunklbl.textContent='';
-  status.textContent=''; chunkest.textContent='';
-  if(!f){ pick.classList.remove('show'); go.disabled=true; drop.style.display=''; setStage(1); return; }
-  if(f.size<1){
-    status.innerHTML='<span class="err">Empty files are not supported — pick a file with content.</span>';
-    file=null; pick.classList.remove('show'); go.disabled=true; return;
+function totalSize(){ return entries.reduce((a,e)=>a+e.f.size, 0); }
+
+// Two files with the same name would collide on download and inside the zip, so
+// the manifest carries unique names: a.txt, a (2).txt, a (3).txt.
+function addFiles(fileList, append){
+  if(!append) entries = [];
+  for(const f of Array.from(fileList)){
+    if(entries.length >= MAXFILES){
+      status.innerHTML='<span class="err">Max '+MAXFILES+' files per link.</span>';
+      break;
+    }
+    // dropping the same file twice is a mistake, not an intent
+    if(entries.some(e=>e.f.name===f.name && e.f.size===f.size)) continue;
+    entries.push({f, name: f.name});
   }
-  if(f.size>MAXFILE){
-    status.innerHTML='<span class="err">Too large — max 512 MB on this box.</span>';
-    file=null; pick.classList.remove('show'); go.disabled=true; return;
+  const used = new Set();
+  for(const e of entries){
+    let name = e.name, cand = name, i = 2;
+    while(used.has(cand)){
+      const dot = name.lastIndexOf('.');
+      const base = dot > 0 ? name.slice(0, dot) : name;
+      const ext = dot > 0 ? name.slice(dot) : '';
+      cand = base + ' (' + (i++) + ')' + ext;
+    }
+    e.name = cand; used.add(cand);
   }
-  const n = Math.max(1, Math.ceil(f.size / CHUNK));
-  fname.textContent=f.name; fsize.textContent=fmt(f.size)+' · '+n+' chunk'+(n>1?'s':'');
-  chunkest.textContent='≈ '+n+' chunk'+(n>1?'s':'')+' × 6 MB';
-  pick.classList.add('show'); go.disabled=false; setStage(2);
+  renderFiles();
 }
 
+function renderFiles(){
+  picklist.innerHTML='';
+  const total = totalSize();
+  const chunks = total > 0 ? Math.ceil(total / CHUNK) : 0;
+  linkbox.classList.remove('show'); warn.classList.remove('show');
+  qrBox.classList.remove('show'); qrBox.innerHTML='';
+  uprog.style.display='none'; bar.style.width='0%'; pct.textContent='0%'; chunklbl.textContent='';
+  status.textContent='';
+  if(!entries.length){
+    pick.classList.remove('show'); go.disabled=true; chunkest.textContent=''; setStage(1);
+    return;
+  }
+  entries.forEach((e,i)=>{
+    const row = document.createElement('div'); row.className='fpick';
+    const ic = document.createElement('div'); ic.className='fi'; ic.textContent='\u25A3';
+    const box = document.createElement('div'); box.style.minWidth='0';
+    const nm = document.createElement('div'); nm.className='fn'; nm.textContent=e.name;
+    if(i===0) nm.id='fname';
+    const sz = document.createElement('div'); sz.className='fs';
+    sz.textContent = fmt(e.f.size) + (e.f.size < 1 ? ' \u00b7 empty' : '');
+    if(i===0) sz.id='fsize';
+    box.appendChild(nm); box.appendChild(sz);
+    const x = document.createElement('button'); x.type='button';
+    x.className='ghost x'; x.textContent='\u2715';
+    x.setAttribute('aria-label','Remove '+e.name);
+    x.addEventListener('click', ()=>{ entries.splice(i,1); renderFiles(); });
+    row.appendChild(ic); row.appendChild(box); row.appendChild(x);
+    picklist.appendChild(row);
+  });
+  picksum.textContent = entries.length + (entries.length>1 ? ' files' : ' file') + ' \u00b7 ' + fmt(total);
+  chunkest.textContent = chunks ? '\u2248 '+chunks+' chunk'+(chunks>1?'s':'')+' \u00d7 6 MB' : '';
+  pick.classList.add('show');
+  if(total < 1){
+    status.innerHTML='<span class="err">Nothing to send, every file is empty.</span>';
+    go.disabled=true; setStage(1); return;
+  }
+  if(total > MAXFILE){
+    status.innerHTML='<span class="err">Too large: '+fmt(total)+' is over the 512 MB limit for one link.</span>';
+    go.disabled=true; return;
+  }
+  go.disabled=false; setStage(2);
+}
+
+/* ---------- upload ---------- */
 async function start(){
-  if(!file || go.disabled) return;
+  if(!entries.length || go.disabled) return;
   go.disabled = true;
   document.querySelectorAll('.seg button').forEach(x=>x.disabled=true);
   uprog.style.display=''; linkbox.classList.remove('show');
+  const list = entries.slice();
+  const total = totalSize();
+  const nFiles = list.length;
   try{
-    if(!window.crypto || !crypto.subtle) throw new Error('WebCrypto unavailable — use a modern browser over HTTPS.');
+    if(!window.crypto || !crypto.subtle) throw new Error('WebCrypto unavailable, use a modern browser over HTTPS.');
     const raw = crypto.getRandomValues(new Uint8Array(KEYBYTES));
     const {key, ivRoot} = await deriveKeys(raw);
-    const nChunks = Math.max(1, Math.ceil(file.size / CHUNK));
+    const nChunks = Math.max(1, Math.ceil(total / CHUNK));
 
-    status.innerHTML='<span class="spinner"></span>Reserving id…';
+    status.innerHTML='<span class="spinner"></span>Reserving id\u2026';
     const wantId = idFromIv(ivRoot);
     const r = await fetch(API+'?op=new', {method:'POST',
       headers:{ 'Content-Type':'application/json' },
-      body: JSON.stringify({chunks:nChunks, size:file.size, ttl:ttlH, hash:wantId})});
+      body: JSON.stringify({chunks:nChunks, size:total, ttl:ttlH, hash:wantId})});
     if(!r.ok) throw new Error('reserve failed: HTTP '+r.status);
     const j = await r.json();
     if(!j.ok) throw new Error(j.error||'reserve failed');
     const id = j.id;
     curId = id;
 
-    const encMeta = new TextEncoder().encode(file.name.slice(0,255));
-    const m = new Uint8Array(2+encMeta.length);
-    m[0]=(encMeta.length>>8)&255; m[1]=encMeta.length&255; m.set(encMeta,2);
+    const manifest = buildManifest(list);
     const metaCt = new Uint8Array(await crypto.subtle.encrypt(
-      {name:'AES-GCM', iv:chunkIv(ivRoot, 0xFFFFFFFF), tagLength:128}, key, m));
+      {name:'AES-GCM', iv:chunkIv(ivRoot, 0xFFFFFFFF), tagLength:128}, key, manifest));
 
+    const blobs = list.map(e=>e.f);
     let uploaded = 0;
     const t0 = performance.now();
     for(let i=0;i<nChunks;i++){
-      const plain = new Uint8Array(await file.slice(i*CHUNK,(i+1)*CHUNK).arrayBuffer());
+      const plain = await readRange(blobs, i*CHUNK, Math.min(total, (i+1)*CHUNK));
       const last = (i===nChunks-1);
       const ct = await encryptChunk(key, ivRoot, i, plain, last);
       const pr = await fetch(API+'?op=put&id='+encodeURIComponent(id)+'&seq='+i,
@@ -432,12 +673,14 @@ async function start(){
       const pj = await pr.json();
       if(!pj.ok) throw new Error(pj.error||('put failed at chunk '+i));
       uploaded += plain.length;
-      const pctN = file.size ? Math.round(uploaded / file.size * 100) : 100;
+      const pctN = total ? Math.round(uploaded / total * 100) : 100;
       bar.style.width = pctN+'%'; pct.textContent = pctN+'%';
       chunklbl.textContent = 'chunk '+(i+1)+'/'+nChunks;
       const el = (performance.now()-t0)/1000;
       const rate = el>0 ? uploaded/el : 0;
-      status.textContent = 'Encrypting + uploading · '+pctN+'% · chunk '+(i+1)+'/'+nChunks+(rate?' · '+fmt(rate)+'/s':'');
+      status.textContent = 'Encrypting + uploading \u00b7 '+pctN+'% \u00b7 '
+        + (nFiles>1 ? nFiles+' files \u00b7 ' : '')
+        + 'chunk '+(i+1)+'/'+nChunks+(rate?' \u00b7 '+fmt(rate)+'/s':'');
     }
     const mr = await fetch(API+'?op=meta&id='+encodeURIComponent(id),
       {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body: metaCt});
@@ -451,14 +694,15 @@ async function start(){
     linkbox.classList.add('show');
     qrBox.classList.remove('show'); qrBox.innerHTML='';
     $('showqr').textContent='Show QR';
-    status.textContent='Done — '+fmt(file.size)+' across '+nChunks+' chunk'+(nChunks>1?'s':'')+', expires in '+ttlH+' h.';
+    status.textContent='Done: '+(nFiles>1 ? nFiles+' files, ' : '')
+      +fmt(total)+' across '+nChunks+' chunk'+(nChunks>1?'s':'')+', expires in '+ttlH+' h.';
     warn.classList.add('show');
-    warn.textContent='Copy the link now — it holds the only key. There is no recovery after you leave this page.';
+    warn.textContent='Copy the link now, it holds the only key. There is no recovery after you leave this page.';
     setStage(3);
   }catch(e){
     status.innerHTML='<span class="err">'+escapeHtml(e.message)+'</span>';
   }finally{
-    go.disabled = !file;
+    go.disabled = !entries.length;
     document.querySelectorAll('.seg button').forEach(x=>x.disabled=false);
   }
 }
@@ -493,24 +737,28 @@ $('copy').addEventListener('click', async ()=>{
 });
 $('burn').addEventListener('click', async ()=>{
   if(!curId) return;
-  if(!confirm('Burn this file now? The link stops working immediately.')) return;
+  if(!confirm('Burn this transfer now? The link stops working immediately.')) return;
   const r = await fetch(API+'?op=burn&id='+encodeURIComponent(curId), {method:'POST'});
-  if(r.ok){ status.textContent='Burned — cipher text deleted from server.'; linkbox.classList.remove('show'); setStage(1); }
+  if(r.ok){ status.textContent='Burned: cipher text deleted from server.'; linkbox.classList.remove('show'); setStage(1); }
   else{ status.innerHTML='<span class="err">Burn failed (HTTP '+r.status+').</span>'; }
 });
 
 /* ---------- download ---------- */
 let dlCtx = null;
+
 async function initDownload(p){
   dlCtx = p;
-  $('dl-name').textContent='Resolving file…';
+  $('dl-name').textContent='Resolving link\u2026';
   $('dl-sub').textContent='Checking link, one moment.';
   $('dl-status').textContent='';
   $('dl-ok').classList.remove('show'); $('dl-warn').classList.remove('show');
-  $('dlprog').style.display='none'; $('dl-go').disabled = true;
+  $('dlprog').style.display='none';
+  $('dl-go').disabled = true; $('dl-go').style.display='';
   $('dl-vitals').style.display='none';
+  $('dl-list').style.display='none'; $('dl-list').innerHTML='';
+  $('dl-all').style.display='none';
   try{
-    if(!window.crypto || !crypto.subtle) throw new Error('WebCrypto unavailable — open this link in a modern browser over HTTPS.');
+    if(!window.crypto || !crypto.subtle) throw new Error('WebCrypto unavailable, open this link in a modern browser over HTTPS.');
     const raw = unb64url(p.keyB64);
     if(raw.length !== KEYBYTES) throw new Error('Bad link: expected an 8-character key.');
     const {key, ivRoot} = await deriveKeys(raw);
@@ -518,81 +766,156 @@ async function initDownload(p){
     p.id = dlCtx.id = idFromIv(ivRoot);
 
     const r = await fetch(API+'?op=info&id='+encodeURIComponent(p.id));
-    if(r.status===404) throw new Error('Link not found — it may have been burned.');
-    if(r.status===410) throw new Error('Link expired — files self-destruct after 24 h.');
+    if(r.status===404) throw new Error('Link not found, it may have been burned.');
+    if(r.status===410) throw new Error('Link expired, files self-destruct after 24 h.');
     if(!r.ok) throw new Error('Lookup failed (HTTP '+r.status+').');
     const info = await r.json();
     if(!info.ok) throw new Error(info.error||'Lookup failed.');
     dlCtx.info = info;
+    dlCtx.chunks = info.chunks;
+    dlCtx.total = info.size;
 
-    let fnameDl = 'encrypted file';
+    let mpt = null;
     try{
       const mr = await fetch(API+'?op=getmeta&id='+encodeURIComponent(p.id));
       if(mr.ok){
         const mct = new Uint8Array(await mr.arrayBuffer());
-        const mpt = new Uint8Array(await crypto.subtle.decrypt(
+        mpt = new Uint8Array(await crypto.subtle.decrypt(
           {name:'AES-GCM', iv:chunkIv(ivRoot, 0xFFFFFFFF), tagLength:128}, key, mct));
-        const len = (mpt[0]<<8)|mpt[1];
-        fnameDl = new TextDecoder().decode(mpt.slice(2, 2+len)) || fnameDl;
       }
-    }catch(e){}
-    dlCtx.fname = fnameDl;
-
-    $('dl-name').textContent = fnameDl;
-    $('dl-sub').textContent = 'ready — decrypts only in this browser';
-    $('dl-size').textContent = fmt(info.size);
-    $('dl-chunks').textContent = String(info.chunks);
-    $('dl-exp').textContent = fmtDur(info.expiresIn||0);
-    $('dl-vitals').style.display='';
-    $('dl-status').textContent = 'File is still on the server. No plain text leaves this page until you download.';
-    $('dl-go').disabled = false;
+    }catch(e){ mpt = null; }               // undecryptable tag: fall back to a bare name
+    dlCtx.files = mpt ? parseMeta(mpt, info.size)
+                      : [{name:'encrypted file', size:info.size, offset:0}];
+    renderDownload();
   }catch(e){
     $('dl-name').textContent='Cannot open link';
-    $('dl-sub').textContent='Check you copied the full URL including #id:key.';
+    $('dl-sub').textContent='Check you copied the full URL including the #key at the end.';
     $('dl-status').innerHTML='<span class="err">'+escapeHtml(e.message)+'</span>';
   }
 }
-$('dl-go').addEventListener('click', async ()=>{
+
+function renderDownload(){
+  const {files, total, chunks, info} = dlCtx;
+  const many = files.length > 1;
+  $('dl-name').textContent = many ? files.length+' files' : files[0].name;
+  $('dl-sub').textContent = fmt(total)+' \u00b7 ready, decrypts only in this browser';
+  $('dl-size').textContent = fmt(total);
+  $('dl-mid-label').textContent = many ? 'files' : 'chunks';
+  $('dl-chunks').textContent = many ? String(files.length) : String(chunks);
+  $('dl-exp').textContent = fmtDur(info.expiresIn||0);
+  $('dl-vitals').style.display='';
+  if(!many){
+    $('dl-go').style.display=''; $('dl-go').disabled=false; $('dl-go').textContent='Download + decrypt';
+    $('dl-status').textContent='File is still on the server. No plain text leaves this page until you download.';
+    return;
+  }
+  $('dl-go').style.display='none';
+  const list = $('dl-list');
+  list.innerHTML='';
+  files.forEach((f,i)=>{
+    const row = document.createElement('div'); row.className='dlrow';
+    const ic = document.createElement('div'); ic.className='fi'; ic.textContent='\u25A3';
+    const box = document.createElement('div'); box.style.minWidth='0';
+    const nm = document.createElement('div'); nm.className='fn'; nm.textContent=f.name;
+    const sz = document.createElement('div'); sz.className='fs'; sz.textContent=fmt(f.size);
+    box.appendChild(nm); box.appendChild(sz);
+    const b = document.createElement('button'); b.type='button';
+    b.className='ghost'; b.textContent='Download';
+    b.addEventListener('click', ()=>downloadOne(i));
+    row.appendChild(ic); row.appendChild(box); row.appendChild(b);
+    list.appendChild(row);
+  });
+  list.style.display = 'block';
+  $('dl-all').style.display = 'inline-flex';
+  $('dl-all').textContent='Download all as zip';
+  $('dl-status').textContent=files.length+' files in one link. Take them one at a time, or grab the whole set as a zip.';
+}
+
+function dlBusy(on){
+  document.querySelectorAll('#dl-list button, #dl-all, #dl-go').forEach(b=>{
+    if(on) b.disabled = true;
+    else if(b.id === 'dl-go') b.disabled = !dlCtx || !dlCtx.key;
+    else b.disabled = false;
+  });
+}
+
+// Pulls a chunk range and decrypts it. Chunks are independently keyed by seq, so
+// a single file can be fetched without touching the rest of the transfer.
+async function fetchDecrypted(seqFrom, seqTo, label){
+  const {id, key, ivRoot, chunks} = dlCtx;
+  const parts = [];
+  for(let seq=seqFrom; seq<=seqTo; seq++){
+    const at = (seq - seqFrom) + 1, of = (seqTo - seqFrom) + 1;
+    $('dl-status').innerHTML='<span class="spinner"></span>'+escapeHtml(label)+' \u00b7 chunk '+at+'/'+of+'\u2026';
+    const r = await fetch(API+'?op=chunk&id='+encodeURIComponent(id)+'&seq='+seq);
+    if(r.status===404) throw new Error('Missing chunk '+seq+', file is incomplete.');
+    if(!r.ok) throw new Error('Download failed at chunk '+seq+' (HTTP '+r.status+').');
+    const ct = new Uint8Array(await r.arrayBuffer());
+    let pt;
+    try{ pt = await decryptChunk(key, ivRoot, seq, ct, seq === chunks-1); }
+    catch(e){ throw new Error('Decryption failed at chunk '+seq+', wrong key or corrupted data.'); }
+    parts.push(pt);
+    const pctN = Math.round(at / of * 100);
+    $('dlbar').style.width = pctN+'%'; $('dlpct').textContent = pctN+'%';
+    $('dlchunk').textContent = 'chunk '+at+'/'+of;
+  }
+  return concatBytes(parts);
+}
+
+async function downloadOne(i){
   if(!dlCtx || !dlCtx.key) return;
-  const {id, key, ivRoot, info, fname} = dlCtx;
-  const btn = $('dl-go'); btn.disabled = true;
-  $('dlprog').style.display='';
-  $('dl-ok').classList.remove('show');
+  const f = dlCtx.files[i];
+  if(!f) return;
+  dlBusy(true);
+  $('dlprog').style.display=''; $('dl-ok').classList.remove('show');
+  $('dlbar').style.width='0%'; $('dlpct').textContent='0%'; $('dlchunk').textContent='';
   try{
-    const n = info.chunks;
-    const parts = [];
-    let done = 0;
-    for(let i=0;i<n;i++){
-      const last = (i===n-1);
-      $('dl-status').innerHTML='<span class="spinner"></span>Downloading chunk '+(i+1)+'/'+n+'…';
-      const r = await fetch(API+'?op=chunk&id='+encodeURIComponent(id)+'&seq='+i);
-      if(r.status===404) throw new Error('Missing chunk '+i+' — file is incomplete.');
-      if(!r.ok) throw new Error('Download failed at chunk '+i+' (HTTP '+r.status+').');
-      const ct = new Uint8Array(await r.arrayBuffer());
-      let pt;
-      try{ pt = await decryptChunk(key, ivRoot, i, ct, last); }
-      catch(e){ throw new Error('Decryption failed at chunk '+i+' — wrong key or corrupted data.'); }
-      parts.push(pt);
-      done += pt.length;
-      const pctN = info.size ? Math.min(100, Math.round(done/info.size*100)) : Math.round((i+1)/n*100);
-      $('dlbar').style.width = pctN+'%'; $('dlpct').textContent = pctN+'%';
-      $('dlchunk').textContent = 'chunk '+(i+1)+'/'+n;
+    let data;
+    if(f.size < 1){
+      data = new Uint8Array(0);
+    }else{
+      const [a,b] = chunkSpan(f.offset, f.size);
+      const bytes = await fetchDecrypted(a, b, 'Downloading '+f.name);
+      const start = f.offset - a*CHUNK;
+      data = bytes.subarray(start, start + f.size);
     }
-    const blob = new Blob(parts, {type:'application/octet-stream'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = fname || 'download';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url), 60*1000);
+    saveBlob(new Blob([data], {type:'application/octet-stream'}), f.name);
     $('dlbar').style.width='100%'; $('dlpct').textContent='100%';
-    $('dl-status').textContent='Done — '+fmt(blob.size)+' decrypted in your browser.';
+    $('dl-status').textContent='Done: '+f.name+', '+fmt(f.size)+' decrypted in your browser.';
     const ok = $('dl-ok'); ok.classList.add('show');
-    ok.textContent='Saved '+(fname||'file')+' — if the browser blocked it, click Download again.';
+    ok.textContent='Saved '+f.name+'. If your browser blocked it, click Download again.';
   }catch(e){
     $('dl-status').innerHTML='<span class="err">'+escapeHtml(e.message)+'</span>';
-    btn.disabled = false;
+  }finally{
+    dlBusy(false);
   }
-});
+}
+
+async function downloadAllZip(){
+  if(!dlCtx || !dlCtx.key) return;
+  const {files, chunks} = dlCtx;
+  dlBusy(true);
+  $('dlprog').style.display=''; $('dl-ok').classList.remove('show');
+  $('dlbar').style.width='0%'; $('dlpct').textContent='0%'; $('dlchunk').textContent='';
+  try{
+    const bytes = await fetchDecrypted(0, chunks-1, 'Downloading all '+files.length+' files');
+    const zipped = files.map(f=>({name: f.name,
+      data: f.size < 1 ? new Uint8Array(0) : bytes.subarray(f.offset, f.offset + f.size)}));
+    const blob = zipStore(zipped);
+    saveBlob(blob, 'axio-send-files.zip');
+    $('dlbar').style.width='100%'; $('dlpct').textContent='100%';
+    $('dl-status').textContent='Done: '+files.length+' files, '+fmt(blob.size)+' zipped in your browser.';
+    const ok = $('dl-ok'); ok.classList.add('show');
+    ok.textContent='Saved axio-send-files.zip with '+files.length+' files. If your browser blocked it, click again.';
+  }catch(e){
+    $('dl-status').innerHTML='<span class="err">'+escapeHtml(e.message)+'</span>';
+  }finally{
+    dlBusy(false);
+  }
+}
+
+$('dl-go').addEventListener('click', ()=>downloadOne(0));
+$('dl-all').addEventListener('click', downloadAllZip);
 $('dl-new').addEventListener('click', ()=>{
   history.replaceState(null,'',location.pathname);
   route();

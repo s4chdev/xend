@@ -52,7 +52,10 @@ The secret is stretched to a 128-bit AES key because WebCrypto rejects a 48-bit 
 
 ## Chunks
 
+- The files are sent as one concatenated plaintext stream, in the order the
+  manifest lists them; nothing per-file is ever encrypted separately.
 - Plaintext split into 6 MiB (6291456 byte) slices, last slice may be short.
+  A slice can therefore hold the tail of one file and the head of the next.
 - `ct = AES-256-GCM(aesKey, iv=chunkIv(seq), aad=chunkAad(seq,isLast), plaintext)`
   with a 128-bit tag appended by WebCrypto.
 - Stored as `NNNNNN.bin` with a 6-digit decimal seq, e.g. `000000.bin`.
@@ -60,10 +63,32 @@ The secret is stretched to a 128-bit AES key because WebCrypto rejects a 48-bit 
 
 ## Filename tag (`meta`)
 
-- Plaintext: `uint16_be(nameLen) || utf8(name[0..255])`.
-- `ct = AES-GCM(aesKey, iv=chunkIv(0xFFFFFFFF), aad=none, plaintext)`
-- No AAD, so the tag is not bound to the upload id. Filename only, no content.
-- Stored as `meta.bin`, 3..1024 bytes.
+One tag per upload, holding the manifest of everything inside it. The first
+byte versions it, because a legacy tag always begins with `0x00` (its leading
+`uint16_be` name length is at most 255), so `0x01` can never be mistaken for one.
+
+Version 2, current:
+
+```
+0x01 | uint16_be(fileCount) | fileCount * ( uint16_be(nameLen) | utf8 name | uint64_be(size) )
+```
+
+- `fileCount` is 1..64, `nameLen` is 1..255 bytes of UTF-8 (truncated on a codepoint
+  boundary by the client), `size` is the file's byte count and may be 0.
+- Offsets are not stored: file *n* starts at the sum of the sizes before it, and
+  the sum must equal `info.size` or the client refuses to decrypt.
+- 64 files at 255-byte names is about 17 KiB, which is why the tag cap is 16 KiB.
+  Real links are a few hundred bytes.
+
+Version 0, legacy single file (still accepted by every client):
+
+```
+uint16_be(nameLen) | utf8 name                     # no version byte
+```
+
+- `ct = AES-256-GCM(aesKey, iv=chunkIv(0xFFFFFFFF), aad=none, plaintext)`
+- No AAD, so the tag is not bound to the upload id. Names and sizes only, never content.
+- Stored as `meta.bin`, 3..16384 bytes.
 
 ## Store layout
 
@@ -113,7 +138,7 @@ deletes expired uploads and dead reservations. Never reachable over HTTP.
 
 | code | meaning | client behaviour |
 |---|---|---|
-| 404 | unknown / burned id | "Link not found — it may have been burned." |
-| 410 | expired | "Link expired — files self-destruct after 24 h." |
+| 404 | unknown / burned id | "Link not found, it may have been burned." |
+| 410 | expired | "Link expired, files self-destruct after 24 h." |
 | 507 | store full | surfaces server message |
 | 409 | chunk re-upload | aborts with "upload failed at chunk N" |

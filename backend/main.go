@@ -50,7 +50,10 @@ const (
 	minChunks = 1
 	maxChunks = 128
 	metaMin   = 3
-	metaMax   = 1024
+	// The tag carries an encrypted manifest: version byte, file count, then
+	// per file uint16 nameLen + name + uint64 size. 64 files with 255-byte names
+	// is under 17 KiB, so 16 KiB keeps every legal manifest acceptable.
+	metaMax = 16384
 )
 
 var (

@@ -1,6 +1,8 @@
 # axio send
 
 End-to-end encrypted, self-destructing file transfer. Live at [axio.qd.je/send](https://axio.qd.je/send).
+One link carries up to 64 files: they are concatenated, chunked, and encrypted as a
+single stream, and the browser gets every name and size back from the encrypted tag.
 
 The browser encrypts with AES-256-GCM. The key lives only in the URL fragment and
 never reaches the server, so the backend stores an id, ciphertext blobs, and a
@@ -27,8 +29,9 @@ host/systemd/axio-send.service   systemd unit (runs as www-data on 127.0.0.1:809
 scripts/axio-send-sweep.sh    expiry sweep runner for cron
 deploy/cron.d-axio-send       root cron: refresh the sweep token every 10 min
 docs/wire-format.md           key schedule, chunk and meta encoding, API contract
-tests/conformance.sh          22-check HTTP contract suite
-tests/browser-e2e.js          Playwright round trip through the real page
+tests/conformance.sh          25-check HTTP contract suite
+tests/browser-e2e.js          Playwright round trip through the real page, one file
+tests/multi-e2e.js            Playwright round trip, many files + legacy tag
 ```
 
 ## Run it
@@ -107,18 +110,27 @@ page untouched.
 ## Verify
 
 ```bash
-./tests/conformance.sh http://127.0.0.1:8099/send   # 22 checks, no browser
+./tests/conformance.sh http://127.0.0.1:8099/send   # 25 checks, no browser
 ./tests/conformance.sh https://axio.qd.je/api/send  # same, through nginx
 API_PATH=/api/send node tests/browser-e2e.js        # 12 checks, real Chromium
+node tests/multi-e2e.js                             # 27 checks, many files
+EDGE=1 node tests/multi-e2e.js                      # + the 8 MiB cross-file chunk case
 ```
 
 `browser-e2e.js` stages a file through the real input, uploads, follows the share
 link, checks the page decrypts the name, then decrypts chunk 0 independently from
 `docs/wire-format.md` and burns the upload.
 
+`multi-e2e.js` does the same for a 3-file link: it compares every per-file download
+and every zip member byte for byte, proves a file that straddles a chunk boundary is
+sliced correctly, proves a one-chunk file costs exactly one chunk request, and that a
+legacy unversioned tag still opens as a single file.
+
 ## Limits
 
-512 MB per file, 2 GB store watermark, 24 h max TTL, 128 chunks, 6 MiB per chunk.
+512 MB per link (all files summed), 64 files per link, 2 GB store watermark,
+24 h max TTL, 128 chunks, 6 MiB per chunk. The encrypted tag holds the whole
+manifest and is capped at 16 KiB, which is well past 64 long filenames.
 The 2 req/s per IP is nginx's `limit_req` zone, not the app: with `burst=25` a 512 MB
 upload in 6 MiB pieces goes through fine, but a tight retry loop gets 503s.
 

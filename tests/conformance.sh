@@ -34,6 +34,16 @@ check "put seq out of range -> 400" "$(curl -s -o /dev/null -w '%{http_code}' -X
 head -c 40 /dev/urandom > "$TMP/meta.bin"
 check "meta" "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @"$TMP/meta.bin" "$API?op=meta&id=$ID")" "200"
 check "meta too short -> 400" "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary 'ab' "$API?op=meta&id=$ID")" "400"
+# the tag now carries a multi-file manifest, so the ceiling matters: a 1 KiB cap
+# would have refused any link with more than a handful of files
+head -c 16385 /dev/urandom > "$TMP/meta-over.bin"
+check "meta over the 16 KiB ceiling -> 400" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @"$TMP/meta-over.bin" "$API?op=meta&id=$ID")" "400"
+head -c 16384 /dev/urandom > "$TMP/meta-full.bin"
+check "meta at the 16 KiB ceiling -> 200" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @"$TMP/meta-full.bin" "$API?op=meta&id=$ID")" "200"
+check "meta can be re-put (small tag back)" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @"$TMP/meta.bin" "$API?op=meta&id=$ID")" "200"
 
 # ---- 4. info ------------------------------------------------------------
 curl -s "$API?op=info&id=$ID" > "$TMP/info.json"
