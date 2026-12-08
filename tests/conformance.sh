@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# conformance.sh - exercise a running send backend against docs/wire-format.md.
-# Works against the Go service or the PHP one, so a port can be proven equivalent.
+# conformance.sh - exercise a running xend backend against docs/wire-format.md.
+# Works against any implementation that speaks the contract.
 #
 #   ./tests/conformance.sh http://127.0.0.1:8099/send
-#   ./tests/conformance.sh https://axio.qd.je/api/send
+#   ./tests/conformance.sh https://example.com/api/send
 #
 # Needs: curl, python3, and (for the burn/expiry checks) nothing else.
 set -uo pipefail

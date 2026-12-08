@@ -13,3 +13,15 @@ backend/sendd
 *.swp
 .idea/
 .vscode/
+
+# secrets and certs
+*.pem
+*.key
+*.crt
+*.p12
+
+# node (browser test deps, if installed locally)
+node_modules/
+
+# build output
+backend/xendd

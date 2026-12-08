@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# axio-send-sweep.sh - expiry sweep runner for the Go backend.
+# xend-sweep.sh - expiry sweep runner for the Go backend.
 #
-# Runs as the ubuntu user from cron. The token file is root:www-data 640, so this
-# script reads it with sudo -n and hands it to sendd running as www-data (which
-# owns the store). Same contract as the old PHP runner: exit codes, no secrets on
-# the command line beyond the process argv, nothing echoed.
+# The token file is root:www-data 640, so this script reads it with sudo -n and
+# hands it to xendd. Nothing secret ever appears on the command line beyond the
+# process argv, and nothing is echoed.
 #
-# Usage: axio-send-sweep.sh                      (sweep)
-#        axio-send-sweep.sh burn <id32hex>        (delete one upload now)
+# Usage: xend-sweep.sh                      (sweep expired uploads)
+#        xend-sweep.sh burn <id32hex>       (delete one upload now)
 set -u
-TOKF=/run/axio-send/allow
-BIN=/usr/local/bin/sendd
+TOKF=${XEND_TOKEN_FILE:-/run/xend/allow}
+BIN=${XEND_BIN:-/usr/local/bin/xendd}
 
 if [[ ! -r "$TOKF" ]]; then
-    # cron refreshes this every 10 min as root:readable-by-www-data
+    # cron refreshes this every 10 min as root, readable by www-data
     if ! sudo -n test -r "$TOKF"; then
         echo "no readable token file $TOKF; root cron not running?"
         exit 1

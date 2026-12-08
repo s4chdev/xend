@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>send · axio.qd.je</title>
-<meta name="description" content="Private end-to-end encrypted file sharing on axio.qd.je.">
+<title>xend · end-to-end encrypted transfer</title>
+<meta name="description" content="Private end-to-end encrypted file sharing. The key never leaves your browser.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230d1f14'/><rect x='10' y='10' width='80' height='80' rx='18' fill='none' stroke='%233fb950' stroke-width='7'/><text x='50' y='70' font-size='52' text-anchor='middle' fill='%237ee787' font-family='monospace'>↗</text></svg>">
 <style>
@@ -153,13 +153,13 @@ main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
 <div class="shell">
 <main>
 <div class="eyebrow">encrypted transfer</div>
-<h1 class="page-title">axio send <span class="pill">e2e encrypted</span></h1>
+<h1 class="page-title">xend <span class="pill">e2e encrypted</span></h1>
 <div class="sub"><span>key never leaves your browser</span><span>auto-delete &#8804; 24 h</span></div>
 
 <!-- ============ UPLOAD VIEW ============ -->
 <div class="view" id="view-upload">
   <div class="panel">
-    <div class="section-head"><h2>send files</h2><span>AES-256-GCM &middot; browser-side</span></div>
+    <div class="section-head"><h2>send files</h2><span>AES-128-GCM &middot; browser-side</span></div>
     <div class="stages" id="stages" aria-hidden="true">
       <div class="stage active" data-s="1"><span class="n">1</span> pick file</div>
       <div class="stage" data-s="2"><span class="n">2</span> encrypt + upload</div>
@@ -220,7 +220,7 @@ main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
   <h2>how it works</h2>
   <div class="how">
     <div class="vital"><div class="label">01 · pick</div><div class="val">You choose one file or fifty. Nothing uploads yet.</div></div>
-    <div class="vital"><div class="label">02 · encrypt</div><div class="val">AES-256-GCM locks it locally, per 6 MB chunk.</div></div>
+    <div class="vital"><div class="label">02 · encrypt</div><div class="val">AES-128-GCM locks it locally, per 6 MB chunk.</div></div>
     <div class="vital"><div class="label">03 · share</div><div class="val">Link holds the key. Server keeps only cipher text.</div></div>
   </div>
 </div>
@@ -265,7 +265,7 @@ main{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
   <span style="font-family:inherit;color:var(--green-soft)">/send#&lt;8-char key&gt;</span>, the whole key, nothing else.
 </div>
 
-<div class="pubfoot">axio send · end-to-end encrypted · links self-destruct</div>
+<div class="pubfoot">xend · end-to-end encrypted · links self-destruct</div>
 </main>
 </div>
 
@@ -296,12 +296,20 @@ const fmt = n => n>=1e9 ? (n/1e9).toFixed(2)+' GB' : n>=1e6 ? (n/1e6).toFixed(1)
 const fmtDur = s => s<=0 ? 'expired' : s<3600 ? Math.max(1,Math.round(s/60))+' min' : (Math.round(s/360/10)/10)+' h';
 
 const KEYBYTES = 6;    // 48-bit secret: exactly 8 base64url chars, no padding bits
+const KDF_SALT = 'xend/share/v1';
+const KDF_ITER = 600000;   // OWASP floor for PBKDF2-SHA256
 async function deriveKeys(raw){
-  // One hash drives everything: its first 16 bytes are the iv/id root, its last 16
-  // are the AES-128 key. WebCrypto rejects a 48-bit key (128/192/256 only), so the
-  // secret is stretched; strength stays at the secret's 48 bits. That is only safe
-  // because guessing online is rate limited to 2 req/s and uploads die within 24 h.
-  const material = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+  // PBKDF2-SHA256 drives everything: its first 16 bytes are the iv/id root, its last
+  // 16 are the AES-128 key. The stretch is not about key size (the secret is 48 bits
+  // either way), it is what stops an offline guess. The id is published in every
+  // request URL, and id = material[0..16], so with a bare sha256 anyone holding a log
+  // could test 22 billion secrets per second on one GPU and reach the secret inside
+  // the 24 h TTL. At 600k iterations a guess costs ~36k/s per GPU, which puts the
+  // whole 2^48 keyspace at ~240 GPU-years. Numbers: docs/wire-format.md.
+  const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);
+  const material = new Uint8Array(await crypto.subtle.deriveBits(
+    {name:'PBKDF2', salt: new TextEncoder().encode(KDF_SALT), iterations: KDF_ITER, hash:'SHA-256'},
+    base, 256));
   const key = await crypto.subtle.importKey('raw', material.slice(16, 32), 'AES-GCM', false, ['encrypt','decrypt']);
   return {key, ivRoot: material.slice(0, 16)};
 }
@@ -342,8 +350,9 @@ function parseHash(h){
   return m ? {id:null, keyB64:m[1]} : null;
 }
 // The server only needs an opaque public name for the upload, and the secret already
-// determines one: ivRoot[0..16], which is sha256(secret)[0..16] in both key modes.
-// Knowing the id therefore reveals nothing about the secret.
+// determines one: ivRoot[0..16], the first half of the PBKDF2 material. The id does
+// not reveal the secret, but it does let anyone holding one test guesses offline, so
+// the guess itself has to be expensive. That is what deriveKeys is for.
 function idFromIv(ivRoot){ return hex(ivRoot.subarray(0, 16)); }
 function setStage(n){
   if(!stages) return;
@@ -905,11 +914,11 @@ async function downloadAllZip(){
     const zipped = files.map(f=>({name: f.name,
       data: f.size < 1 ? new Uint8Array(0) : bytes.subarray(f.offset, f.offset + f.size)}));
     const blob = zipStore(zipped);
-    saveBlob(blob, 'axio-send-files.zip');
+    saveBlob(blob, 'xend-files.zip');
     $('dlbar').style.width='100%'; $('dlpct').textContent='100%';
     $('dl-status').textContent='Done: '+files.length+' files, '+fmt(blob.size)+' zipped in your browser.';
     const ok = $('dl-ok'); ok.classList.add('show');
-    ok.textContent='Saved axio-send-files.zip with '+files.length+' files. If your browser blocked it, click again.';
+    ok.textContent='Saved xend-files.zip with '+files.length+' files. If your browser blocked it, click again.';
   }catch(e){
     $('dl-status').innerHTML='<span class="err">'+escapeHtml(e.message)+'</span>';
   }finally{

@@ -6,8 +6,8 @@
 //   3. a single file can be pulled by fetching only the chunks it covers
 //   4. an old single-file tag (meta without a version byte) still opens
 //
-//   node tests/multi-e2e.js                       # against the local harness
-//   BASE=https://axio.qd.je node tests/multi-e2e.js
+//   node tests/multi-e2e.js                       # against http://127.0.0.1:8080
+//   BASE=https://example.com node tests/multi-e2e.js
 //   EDGE=1 node tests/multi-e2e.js                # adds the 8 MiB cross-file chunk case
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -18,7 +18,7 @@ const { execFileSync } = require('child_process');
 const BASE = process.env.BASE || 'http://127.0.0.1:8080';
 const API_PATH = process.env.API_PATH || '/api/send';
 const EDGE = process.env.EDGE === '1';
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-multi-'));
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'xend-multi-'));
 
 // deterministic bytes so both sides can regenerate the same content
 function pattern(seed, size) {
@@ -78,7 +78,11 @@ async function burn(page, link) {
   const status = await page.evaluate(async ({ frag, apiPath }) => {
     const s = frag.replace(/-/g, '+').replace(/_/g, '/');
     const raw = Uint8Array.from(atob(s + '='.repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
-    const material = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+    const kdfBase = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);
+    // PBKDF2-SHA256, 600k iterations (docs/wire-format.md key schedule)
+    const material = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: new TextEncoder().encode('xend/share/v1'), iterations: 600000, hash: 'SHA-256' },
+      kdfBase, 256));
     const id = Array.from(material.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
     const r = await fetch(apiPath + '?op=burn&id=' + id, { method: 'POST' });
     return r.status;
@@ -220,7 +224,11 @@ async function legacyTag(ctx) {
   const made = await p.evaluate(async apiPath => {
     const b64u = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const raw = crypto.getRandomValues(new Uint8Array(6));
-    const material = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+    const kdfBase = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);
+    // PBKDF2-SHA256, 600k iterations (docs/wire-format.md key schedule)
+    const material = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: new TextEncoder().encode('xend/share/v1'), iterations: 600000, hash: 'SHA-256' },
+      kdfBase, 256));
     const key = await crypto.subtle.importKey('raw', material.slice(16, 32), 'AES-GCM', false, ['encrypt']);
     const ivRoot = material.slice(0, 16);
     const id = Array.from(ivRoot.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');

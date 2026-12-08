@@ -1,3 +1,3 @@
-module axio/send
+module xend
 
 go 1.22

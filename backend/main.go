@@ -1,6 +1,6 @@
-// axio send - end to end encrypted file transfer backend.
+// xend - end to end encrypted file transfer backend.
 //
-// The browser encrypts with AES-256-GCM and keeps the key in the URL fragment,
+// The browser encrypts with AES-128-GCM and keeps the key in the URL fragment,
 // so this service only ever sees: an id, ciphertext blobs, and a separately
 // encrypted filename tag.
 //
@@ -14,8 +14,8 @@
 //
 // CLI (never reachable over HTTP):
 //
-//	sendd sweep  -key <64hex>
-//	sendd burn   -key <64hex> -id <32hex>
+//	xendd sweep  -key <64hex>
+//	xendd burn   -key <64hex> -id <32hex>
 package main
 
 import (
@@ -377,7 +377,7 @@ func (s *server) opInfo(w http.ResponseWriter, in info) {
 func (s *server) serve(w http.ResponseWriter, r *http.Request, id, name string) {
 	if s.xaccel {
 		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("X-Accel-Redirect", "/_axio-send/"+id+"/"+name)
+		w.Header().Set("X-Accel-Redirect", "/_xend/"+id+"/"+name)
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -556,10 +556,10 @@ func (s *server) sweep() (removed int) {
 
 func main() {
 	log.SetFlags(0)
-	log.SetPrefix("sendd ")
+	log.SetPrefix("xendd ")
 
 	// Go's flag package stops at the first positional, and the subcommand comes
-	// first ("sendd sweep -key ..."), so each subcommand gets its own FlagSet
+	// first ("xendd sweep -key ..."), so each subcommand gets its own FlagSet
 	// over os.Args[2:].
 	cmd := "serve"
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
@@ -570,11 +570,11 @@ func main() {
 		args = os.Args[2:]
 	}
 
-	fs := flag.NewFlagSet("sendd "+cmd, flag.ExitOnError)
-	addr := fs.String("addr", envOr("SEND_ADDR", "127.0.0.1:8099"), "listen address for HTTP mode")
-	store := fs.String("store", envOr("SEND_STORE", "/var/lib/axio/send"), "ciphertext store")
-	tokenFile := fs.String("token", envOr("SEND_TOKEN_FILE", "/run/axio-send/allow"), "sweep token file")
-	xaccel := fs.Bool("xaccel", envOr("SEND_XACCEL", "0") == "1", "hand bodies to nginx via X-Accel-Redirect")
+	fs := flag.NewFlagSet("xendd "+cmd, flag.ExitOnError)
+	addr := fs.String("addr", envOr("XEND_ADDR", "127.0.0.1:8099"), "listen address for HTTP mode")
+	store := fs.String("store", envOr("XEND_STORE", "/var/lib/xend/store"), "ciphertext store")
+	tokenFile := fs.String("token", envOr("XEND_TOKEN_FILE", "/run/xend/allow"), "sweep token file")
+	xaccel := fs.Bool("xaccel", envOr("XEND_XACCEL", "0") == "1", "hand bodies to nginx via X-Accel-Redirect")
 	key := fs.String("key", "", "CLI token (required for sweep and burn)")
 	id := fs.String("id", "", "upload id (burn only)")
 	if err := fs.Parse(args); err != nil {
@@ -586,7 +586,7 @@ func main() {
 	switch cmd {
 	case "sweep":
 		if err := s.checkKey(*key); err != nil {
-			fmt.Fprintln(os.Stderr, "sendd sweep:", err)
+			fmt.Fprintln(os.Stderr, "xendd sweep:", err)
 			os.Exit(2)
 		}
 		n := s.sweep()
@@ -594,15 +594,15 @@ func main() {
 		os.Exit(0)
 	case "burn":
 		if err := s.checkKey(*key); err != nil {
-			fmt.Fprintln(os.Stderr, "sendd burn:", err)
+			fmt.Fprintln(os.Stderr, "xendd burn:", err)
 			os.Exit(2)
 		}
 		if !idRe.MatchString(*id) {
-			fmt.Fprintln(os.Stderr, "sendd burn: bad id")
+			fmt.Fprintln(os.Stderr, "xendd burn: bad id")
 			os.Exit(2)
 		}
 		if _, err := os.Stat(s.dir(*id)); err != nil {
-			fmt.Fprintln(os.Stderr, "sendd burn: no such id")
+			fmt.Fprintln(os.Stderr, "xendd burn: no such id")
 			os.Exit(3)
 		}
 		s.remove(s.dir(*id))

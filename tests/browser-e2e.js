@@ -4,14 +4,14 @@
 // end: stage a file, upload, follow the share link, let the page decrypt, and
 // independently decrypt chunk 0 straight from the wire-format spec.
 //
-//   node tests/browser-e2e.js                      # against production /api/send
-//   API_PATH=/api/send2 node tests/browser-e2e.js  # against the Go backend
-//   BASE=https://axio.qd.je node tests/browser-e2e.js
+//   node tests/browser-e2e.js                      # against http://127.0.0.1:8080
+//   BASE=http://127.0.0.1:8099 API_PATH=/send node tests/browser-e2e.js
+//   BASE=https://example.com node tests/browser-e2e.js
 const { chromium } = require('playwright');
 
-const BASE = process.env.BASE || 'https://axio.qd.je';
+const BASE = process.env.BASE || 'http://127.0.0.1:8080';
 const API_PATH = process.env.API_PATH || '/api/send';
-const PAYLOAD = 'axio-send-browser-test-payload';
+const PAYLOAD = 'xend-browser-test-payload';
 
 (async () => {
   const results = [];
@@ -122,10 +122,14 @@ const PAYLOAD = 'axio-send-browser-test-payload';
   const dec = await p2.evaluate(async ({ keyB64, apiPath }) => {
     const s = keyB64.replace(/-/g, '+').replace(/_/g, '/');
     const raw = Uint8Array.from(atob(s + '='.repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
-    const material = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+    const kdfBase = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);
+    // PBKDF2-SHA256, 600k iterations (docs/wire-format.md key schedule)
+    const material = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: new TextEncoder().encode('xend/share/v1'), iterations: 600000, hash: 'SHA-256' },
+      kdfBase, 256));
     const key = await crypto.subtle.importKey('raw', material.slice(16, 32), 'AES-GCM', false, ['decrypt']);
     const ivRoot = material.slice(0, 16);
-    // the upload id is derived, not carried: first 16 bytes of sha256(secret) as hex
+    // the upload id is derived, not carried: first 16 bytes of the KDF material as hex
     const id = Array.from(material.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
     const iv = new Uint8Array(12);
     iv.set(new Uint8Array(ivRoot.buffer, 0, 8), 0);        // seq 0 in the tail u32
@@ -143,15 +147,19 @@ const PAYLOAD = 'axio-send-browser-test-payload';
   const burned = await p.evaluate(async ({ keyB64, apiPath }) => {
     const s = keyB64.replace(/-/g, '+').replace(/_/g, '/');
     const raw = Uint8Array.from(atob(s + '='.repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
-    const material = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+    const kdfBase = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);
+    // PBKDF2-SHA256, 600k iterations (docs/wire-format.md key schedule)
+    const material = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: new TextEncoder().encode('xend/share/v1'), iterations: 600000, hash: 'SHA-256' },
+      kdfBase, 256));
     const id = Array.from(material.subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
     const r = await fetch(apiPath + '?op=burn&id=' + id, { method: 'POST' });
     return r.status;
   }, { keyB64, apiPath: API_PATH });
   check('burn after test', burned === 200, 'HTTP ' + burned);
 
-  await p.screenshot({ path: '/tmp/send-sender.png' });
-  await p2.screenshot({ path: '/tmp/send-receiver.png' });
+  await p.screenshot({ path: '/tmp/xend-sender.png' });
+  await p2.screenshot({ path: '/tmp/xend-receiver.png' });
 
   console.log('  api calls: ' + (apiCalls.length ? apiCalls.join(', ') : 'none seen'));
   const failed = results.filter(r => !r.pass);

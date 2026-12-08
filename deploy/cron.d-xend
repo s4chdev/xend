@@ -1,0 +1,5 @@
+# xend - root: refresh the sweep token every 10 min.
+# Installed at /etc/cron.d/xend (0644, root). The token is 64 hex chars.
+# Group is www-data so the service (User=www-data) can read it directly and run
+# its own sweep; www-data already owns the store, so this grants nothing new.
+*/10 * * * * root mkdir -m 750 -p /run/xend; chown root:www-data /run/xend 2>/dev/null; chmod 750 /run/xend; openssl rand -hex 32 > /run/xend/allow && chown root:www-data /run/xend/allow && chmod 640 /run/xend/allow

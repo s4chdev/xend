@@ -1,23 +1,22 @@
 [Unit]
-Description=axio send - e2e encrypted file transfer backend (Go)
-Documentation=file:///home/ubuntu/repos/axio-send/docs/wire-format.md
+Description=xend - e2e encrypted file transfer backend (Go)
+Documentation=https://github.com/s4chdev/xend
 After=network-online.target
 Wants=network-online.target
-# starts after php-fpm only while both backends coexist; harmless afterwards
-After=php8.3-fpm.service
 
 [Service]
 Type=exec
 # runs as www-data so it shares ownership of the ciphertext store with the sweep
+# and with nginx reading it back through X-Accel-Redirect
 User=www-data
 Group=www-data
-ExecStart=/usr/local/bin/sendd serve
-Environment=SEND_ADDR=127.0.0.1:8099
-Environment=SEND_STORE=/var/lib/axio/send
-Environment=SEND_TOKEN_FILE=/run/axio-send/allow
+ExecStart=/usr/local/bin/xendd serve
+Environment=XEND_ADDR=127.0.0.1:8099
+Environment=XEND_STORE=/var/lib/xend/store
+Environment=XEND_TOKEN_FILE=/run/xend/allow
 # 1 = nginx sends the bytes (X-Accel-Redirect to the internal alias), 0 = this
-# process streams them. 1 keeps sendfile in nginx and matches the PHP setup.
-Environment=SEND_XACCEL=1
+# process streams them itself. 1 keeps sendfile in nginx.
+Environment=XEND_XACCEL=1
 
 Restart=always
 RestartSec=2
@@ -27,7 +26,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/var/lib/axio/send
+ReadWritePaths=/var/lib/xend/store
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes

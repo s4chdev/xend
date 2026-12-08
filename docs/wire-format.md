@@ -7,38 +7,49 @@ Change one side, change the other, or old links break.
 ## Share link
 
 ```
-https://<host>/send#<8 chars>      32 chars total on axio.qd.je
+https://<host>/send#<8 chars>      32 chars total
 ```
 
 - The secret is 6 random bytes from `crypto.getRandomValues`, base64url encoded
   without padding. 6 bytes is the largest payload that fits 8 chars with no unused
   padding bits, so `{8}` is exactly 48 bits.
 - `id` is 32 hex chars and is **derived, not carried**:
-  `id = hex(sha256(secret)[0..16])`. The client sends it when reserving (`"hash"`),
-  reads it back as authoritative, and builds the link.
-- Knowing the id reveals nothing about the secret; the server learns only an opaque
-  public name.
+  `id = hex(material[0..16])` where `material = PBKDF2-SHA256(secret)`. The client
+  sends it when reserving (`"hash"`), reads it back as authoritative, and builds
+  the link.
+- The server learns only an opaque public name. But note that the id is public: it
+  appears in every request URL, so it can appear in logs. That is why the squeeze
+  below is expensive (PBKDF2) rather than cheap (a raw hash).
 - One format only. Anything that is not exactly 8 chars is rejected.
 - The fragment never reaches the server: browsers do not send `#...` in HTTP
   requests. That is the whole security model.
 
-### Why 48 bits is acceptable here
+### Why 48 bits plus a slow KDF is enough
 
-| attack | result at 48 bits |
-|---|---|
-| online guessing | 2 req/s per IP via `limit_req`, so full enumeration is ~4.5 million years |
-| finding a target id | impossible without the key, the id is its hash |
-| offline brute of leaked ciphertext | ~3 days at 1e9 guesses/s, longer than the 24 h TTL |
-| id collision | needs ~16.8 million concurrent uploads (birthday bound) |
+The id is published in every request URL, and the id is a prefix of the KDF output,
+so anyone who can see an id (a log line, a proxy, a backup) can test candidate
+secrets offline against it. The whole defence against that is the cost of one guess.
 
-The trade only holds while all of these are true: TTL stays at 24 h, `limit_req`
-stays on `/api/send`, and the store is not publicly readable. If the TTL is ever
-raised, or the rate limit removed, raise the key length with it.
+One RTX 4090 does ~22e9 SHA-256/s (hashcat mode 1400), so:
+
+| derivation | guesses/s per 4090 | full 2^48 keyspace |
+|---|---|---|
+| v1, raw `sha256(secret)` | 22e9 | **3.6 hours** (26 min on 8 cards) |
+| v2, PBKDF2-SHA256, 600k iters | ~37e3 | **243 GPU-years** (30 years on 8 cards) |
+
+Against the live service, `limit_req` at 2 req/s per IP puts online enumeration at
+millions of years, and an id collision needs ~16.8 million uploads in flight.
+
+v1 links (a raw sha256 stretch) are not decodable by this client. The 24 h TTL
+bounds the blast radius of that change: after a day no old link can be opened
+anyway. If you raise the TTL, raise the iteration count with it. `KDF_ITER` in
+`index.html` is the single knob, and every extreme value listed below assumes it
+stays at 600k.
 
 ## Key schedule
 
 ```
-material = sha256(secret)          32 bytes, one hash drives everything
+material = PBKDF2-SHA256(secret, salt="xend/share/v1", iterations=600000, 32 bytes)
 aesKey   = material[16..32]        AES-128 key
 ivRoot   = material[0..16]         16 bytes
 id       = hex(material[0..16])    same bytes as ivRoot
@@ -47,8 +58,15 @@ chunkIv(seq)   = ivRoot[0..8] || uint32_be(seq)          (12 bytes total)
 chunkAad(seq,isLast) = uint32_be(seq) || 0x00000000 || (isLast ? 0x01 : 0x00)   (9 bytes)
 ```
 
-The secret is stretched to a 128-bit AES key because WebCrypto rejects a 48-bit key
-(128/192/256 only). This adds no entropy: the key holds at most the secret's 48 bits.
+The KDF output is 32 bytes because that is what the schedule needs (16 for the IV
+root, 16 for the key), not because the key is strong: it holds at most the secret's
+48 bits either way. What the 600k iterations buy is that one offline guess costs
+600k hashes instead of one, for about 0.45 s of client CPU per upload or download. The salt is a fixed protocol string, so a precomputed
+table is shared across every deployment that uses the same iteration count; at 243
+GPU-years per keyspace it stays out of reach. If you want per-deployment resistance
+to a shared table, raise `KDF_ITER` rather than inventing a salt, because a per-
+upload salt cannot be used: the id has to be computable before the server sees
+anything.
 
 ## Chunks
 
@@ -56,7 +74,7 @@ The secret is stretched to a 128-bit AES key because WebCrypto rejects a 48-bit 
   manifest lists them; nothing per-file is ever encrypted separately.
 - Plaintext split into 6 MiB (6291456 byte) slices, last slice may be short.
   A slice can therefore hold the tail of one file and the head of the next.
-- `ct = AES-256-GCM(aesKey, iv=chunkIv(seq), aad=chunkAad(seq,isLast), plaintext)`
+- `ct = AES-128-GCM(aesKey, iv=chunkIv(seq), aad=chunkAad(seq,isLast), plaintext)`
   with a 128-bit tag appended by WebCrypto.
 - Stored as `NNNNNN.bin` with a 6-digit decimal seq, e.g. `000000.bin`.
 - Max accepted body: `CHUNK + 16 + 2` bytes.
@@ -86,14 +104,14 @@ Version 0, legacy single file (still accepted by every client):
 uint16_be(nameLen) | utf8 name                     # no version byte
 ```
 
-- `ct = AES-256-GCM(aesKey, iv=chunkIv(0xFFFFFFFF), aad=none, plaintext)`
+- `ct = AES-128-GCM(aesKey, iv=chunkIv(0xFFFFFFFF), aad=none, plaintext)`
 - No AAD, so the tag is not bound to the upload id. Names and sizes only, never content.
 - Stored as `meta.bin`, 3..16384 bytes.
 
 ## Store layout
 
 ```
-/var/lib/axio/send/<id>/
+/var/lib/xend/store/<id>/
   info.json     {id,chunks,size,ttl,created,expires,meta}
   meta.bin      encrypted filename tag
   000000.bin    chunk 0
@@ -125,13 +143,13 @@ which stream raw octets via `X-Accel-Redirect`.
 
 `GET info?id` -> `{ok, chunks, size, hasMeta, expiresIn}` (410 when expired)
 
-`GET chunk?id&seq` -> ciphertext bytes, via internal `/_axio-send/<id>/<seq>.bin`
+`GET chunk?id&seq` -> ciphertext bytes, via internal `/_xend/<id>/<seq>.bin`
 
-`GET getmeta?id` -> tag bytes, via internal `/_axio-send/<id>/meta.bin`
+`GET getmeta?id` -> tag bytes, via internal `/_xend/<id>/meta.bin`
 
 `POST burn?id` -> `{ok:true}`, deletes immediately (404 if id is unknown)
 
-CLI only (`sendd sweep -key <64hex>`, and `sendd burn -key <64hex> -id <32hex>`):
+CLI only (`xendd sweep -key <64hex>`, and `xendd burn -key <64hex> -id <32hex>`):
 deletes expired uploads and dead reservations. Never reachable over HTTP.
 
 ## Status codes the client reacts to
